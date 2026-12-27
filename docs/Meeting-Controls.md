@@ -68,4 +68,12 @@ Change them on **Settings > Meeting Controls > Hotkeys**. Separate several with 
 
 If another program already owns a hotkey, the app tells you and the page shows which one. If a K2 key is connected and on, it keeps F13 and F14, so those two are skipped.
 
-Not in this version yet: reordering buttons, per-button colors, size presets.
+## Look
+
+On **Settings > Meeting Controls**:
+- **Size**: Normal, Large (the default) or Extra large. **Opacity**: 100% down to 40%.
+- **Colorful buttons**: each button has its own color. Turn it off to use the Colors theme for every button.
+- **Color buttons by meeting state**: Mute is red when muted and green when live, Camera and Share go green, Hand goes yellow.
+- **Buttons**: pick one to move it up or down, hide it, rename it, change its icon, pick its color, pick the colors for its on and off (muted) states, or turn state colors off for just that button. Reset look puts it back.
+
+Not in this version yet: Up Next and Later Today, date, time and weather in the header.

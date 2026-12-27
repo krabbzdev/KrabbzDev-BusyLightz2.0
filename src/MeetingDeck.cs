@@ -68,10 +68,11 @@ namespace Krabbz.Blynclight
     {
         public DeckAction Action;
         public CustomButton Custom;
+        public ButtonStyle Style;   // the user's look for this button, or null
 
         public string Id { get { return Action != null ? Action.Id : "c:" + Custom.Id; } }
-        public string Icon { get { return Action != null ? Action.Icon : Custom.Icon; } }
-        public string Label { get { return Action != null ? Action.Label : Custom.Label; } }
+        public string Icon { get { return Style != null && Style.Icon != null ? Style.Icon : Action != null ? Action.Icon : Custom.Icon; } }
+        public string Label { get { return Style != null && Style.Label != null ? Style.Label : Action != null ? Action.Label : Custom.Label; } }
         public bool Confirm { get { return Action != null && Action.Confirm; } }
     }
 
@@ -230,8 +231,26 @@ namespace Krabbz.Blynclight
         public string StateLabel;  // replaces Label while the state colours this tile
         public bool Dimmed;        // "off" state in the muted text colour
         public bool Armed;         // Leave, waiting for its second click
+        public Color? Base;        // the tile's own colour (colourful look or the user's choice), else the theme's
+        public float Scale = 1f;   // deck size / 100
         bool hover;
-        static readonly Font IconFont = new Font("Segoe UI Emoji", 16f);
+        Font iconFont, labelFont;
+        float fontsFor;
+
+        void MakeFonts()
+        {
+            if (iconFont != null && fontsFor == Scale) return;
+            if (iconFont != null) { iconFont.Dispose(); labelFont.Dispose(); }
+            iconFont = new Font("Segoe UI Emoji", 20f * Scale);
+            labelFont = new Font("Segoe UI", 9f * Scale, FontStyle.Bold);
+            fontsFor = Scale;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && iconFont != null) { iconFont.Dispose(); labelFont.Dispose(); iconFont = null; labelFont = null; }
+            base.Dispose(disposing);
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -239,13 +258,25 @@ namespace Krabbz.Blynclight
             var g = e.Graphics;
             var p = Palette;
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            Color fill = Armed ? Theme.Red : Fill.HasValue ? Fill.Value : hover ? p.TileHover : p.Tile;
-            Color text = Armed ? Color.White : Fill.HasValue ? (DeckLook.IsLight(fill) ? Color.FromArgb(26, 26, 26) : Color.White) : Dimmed ? p.Muted : p.Text;
-            Theme.FillRounded(g, r, 10, fill, hover ? p.Accent : p.Border);
-            TextRenderer.DrawText(g, Armed ? "\u26A0" : Icon, IconFont, new Rectangle(0, 6, Width, 30), text,
+            MakeFonts();
+            Color normal = Base.HasValue ? Base.Value : p.Tile;
+            Color hovered = Base.HasValue ? DeckLayout.Shade(normal, DeckLook.IsLight(normal) ? -0.1 : 0.15) : p.TileHover;
+            Color fill = Armed ? Theme.Red : Fill.HasValue ? Fill.Value : hover ? hovered : normal;
+            Color text;
+            if (Armed) text = Color.White;
+            else if (Fill.HasValue || Base.HasValue)
+            {
+                text = DeckLook.IsLight(Fill.HasValue ? fill : normal) ? Color.FromArgb(26, 26, 26) : Color.White;
+                if (Dimmed && !Fill.HasValue) text = Color.FromArgb(text.A, (text.R + normal.R) / 2, (text.G + normal.G) / 2, (text.B + normal.B) / 2);
+            }
+            else text = Dimmed ? p.Muted : p.Text;
+            Theme.FillRounded(g, r, 10, fill, hover ? p.Accent : (Base.HasValue ? fill : p.Border));
+            int iconH = (int)(Height * 0.55);
+            TextRenderer.DrawText(g, Armed ? "\u26A0" : Icon, iconFont, new Rectangle(0, (int)(4 * Scale), Width, iconH), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             string label = Armed ? "Click again" : (StateLabel ?? Label);
-            TextRenderer.DrawText(g, label, Theme.Small, new Rectangle(2, Height - 22, Width - 4, 18), text,
+            int labelH = (int)(20 * Scale);
+            TextRenderer.DrawText(g, label, labelFont, new Rectangle(2, Height - labelH - (int)(4 * Scale), Width - 4, labelH), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
@@ -256,7 +287,8 @@ namespace Krabbz.Blynclight
     // The deck window: always on top, tool window, never activated.
     class MeetingDeckForm : Form
     {
-        const int TileW = 68, TileH = 62, Gap = 8, Pad = 10, HeaderH = 30, StatusH = 22, Columns = 4;
+        const int Gap = 8, Pad = 10, HeaderH = 30, StatusH = 22, Columns = 4;
+        int TileW = 120, TileH = 102;   // set from the deck size in Rebuild
         const int WsExNoActivate = 0x08000000, WsExToolWindow = 0x00000080, WsExTopmost = 0x00000008;
         const int WmNcLButtonDown = 0xA1, HtCaption = 2;
 
@@ -335,12 +367,40 @@ namespace Krabbz.Blynclight
 
         static List<DeckItem> BuildItems()
         {
-            var list = new List<DeckItem>();
             var hidden = new List<string>(AppSettings.DeckHiddenButtons.Split(','));
-            foreach (var action in DeckAction.All)
-                if (!hidden.Contains(action.Id)) list.Add(new DeckItem { Action = action });
-            foreach (var custom in AppSettings.DeckCustomButtons) list.Add(new DeckItem { Custom = custom });
+            var styles = AppSettings.DeckStyles;
+            var customs = AppSettings.DeckCustomButtons;
+            var builtIn = new List<string>();
+            foreach (var action in DeckAction.All) builtIn.Add(action.Id);
+            var customIds = new List<string>();
+            foreach (var c in customs) customIds.Add(c.Id);
+            var list = new List<DeckItem>();
+            foreach (string key in DeckLayout.Order(AppSettings.DeckOrderSaved, builtIn, customIds))
+            {
+                var item = new DeckItem();
+                if (key.StartsWith("c:"))
+                {
+                    foreach (var c in customs) if ("c:" + c.Id == key) item.Custom = c;
+                }
+                else
+                {
+                    if (hidden.Contains(key)) continue;
+                    item.Action = DeckAction.ById(key);
+                }
+                if (item.Action == null && item.Custom == null) continue;
+                ButtonStyle style;
+                if (styles.TryGetValue(key, out style)) item.Style = style;
+                list.Add(item);
+            }
             return list;
+        }
+
+        // The tile's own colour: the user's choice, else the colourful default, else null (the theme's tile colour).
+        static Color? TileColor(DeckItem item, bool colorful)
+        {
+            if (item.Style != null && item.Style.Color != null) return ColorTranslator.FromHtml(item.Style.Color);
+            if (colorful) return ColorTranslator.FromHtml(DeckLayout.ColorfulDefault(item.Id));
+            return null;
         }
 
         // Builds the tiles from the current settings (buttons, custom buttons, colours). Keeps the deck where it is.
@@ -353,6 +413,11 @@ namespace Krabbz.Blynclight
             foreach (var tile in tiles) { Controls.Remove(tile); tile.Dispose(); }
             tiles.Clear();
             items = BuildItems();
+            float scale = AppSettings.DeckSize / 100f;
+            TileW = (int)(96 * scale);
+            TileH = (int)(82 * scale);
+            Opacity = AppSettings.DeckOpacity / 100.0;
+            bool colorful = AppSettings.DeckColorful;
 
             int rows = Math.Max(1, (items.Count + Columns - 1) / Columns);
             ClientSize = new Size(Pad * 2 + Columns * TileW + (Columns - 1) * Gap, HeaderH + rows * TileH + (rows - 1) * Gap + StatusH + Pad);
@@ -366,6 +431,8 @@ namespace Krabbz.Blynclight
                     Icon = items[i].Icon,
                     Label = items[i].Label,
                     Palette = palette,
+                    Scale = scale,
+                    Base = TileColor(items[i], colorful),
                     Cursor = Cursors.Hand,
                     Bounds = new Rectangle(Pad + (i % Columns) * (TileW + Gap), HeaderH + (i / Columns) * (TileH + Gap), TileW, TileH),
                 };
@@ -528,8 +595,9 @@ namespace Krabbz.Blynclight
                 Color fill;
                 string label;
                 var tile = tiles[i];
-                bool lit = DeckLook.TryGet(items[i].Id, state, out fill, out label);
-                string off = lit ? null : DeckLook.OffLabel(items[i].Id, state);
+                bool stateOn = AppSettings.DeckStateColors && (items[i].Style == null || !items[i].Style.NoState);
+                bool lit = DeckLook.Resolve(items[i].Id, state, items[i].Style, AppSettings.DeckStateColors, out fill, out label);
+                string off = lit || !stateOn ? null : DeckLook.OffLabel(items[i].Id, state);
                 Color? newFill = lit ? (Color?)fill : null;
                 if (tile.Fill != newFill || tile.StateLabel != (lit ? label : off) || tile.Dimmed != (off != null))
                 {

@@ -182,6 +182,46 @@ static class DeckModelTests
         Check("Show deck label", DeckHotkeys.Label("deck") == "Show or hide the deck");
     }
 
+    static void Layouts()
+    {
+        var order = DeckLayout.Order("share,mute,gone,c:b", new[] { "mute", "cam", "share" }, new[] { "a", "b" });
+        Check("Saved order kept, missing ones added", string.Join(",", order.ToArray()) == "share,mute,c:b,cam,c:a");
+        Check("Nothing saved is the default order", string.Join(",", DeckLayout.Order("", new[] { "mute", "cam" }, new[] { "a" }).ToArray()) == "mute,cam,c:a");
+        Check("Repeated ids are dropped", string.Join(",", DeckLayout.Order("cam,cam,mute", new[] { "mute", "cam" }, new string[0]).ToArray()) == "cam,mute");
+        var moved = DeckLayout.Move(new List<string> { "a", "b", "c" }, "a", 1);
+        Check("Move later", string.Join(",", moved.ToArray()) == "b,a,c");
+        Check("Move stops at the end", string.Join(",", DeckLayout.Move(new List<string> { "a", "b", "c" }, "c", 5).ToArray()) == "a,b,c");
+        Check("Move stops at the start", string.Join(",", DeckLayout.Move(new List<string> { "a", "b", "c" }, "b", -5).ToArray()) == "b,a,c");
+        Check("Moving an unknown id changes nothing", string.Join(",", DeckLayout.Move(new List<string> { "a", "b" }, "z", 1).ToArray()) == "a,b");
+        Check("Size is clamped", DeckLayout.ClampSize(10) == 70 && DeckLayout.ClampSize(999) == 200 && DeckLayout.ClampSize(125) == 125);
+        Check("Hex check", DeckLayout.ValidHex("#0048FE") && DeckLayout.ValidHex("#abcdef") && !DeckLayout.ValidHex("0048FE") && !DeckLayout.ValidHex("#12345") && !DeckLayout.ValidHex(null));
+        var styles = new Dictionary<string, ButtonStyle>();
+        styles["mute"] = new ButtonStyle { Color = "#0048FE", OnColor = "#15803d", Label = "Mic", NoState = false };
+        styles["c:x"] = new ButtonStyle { Icon = "\u2605", NoState = true };
+        styles["cam"] = new ButtonStyle();
+        string saved = DeckLayout.SerializeStyles(styles);
+        var back = DeckLayout.ParseStyles(saved);
+        Check("Empty styles are not saved", back.Count == 2 && !back.ContainsKey("cam"));
+        Check("Style fields round trip", back["mute"].Color == "#0048FE" && back["mute"].OnColor == "#15803D" && back["mute"].OffColor == null && back["mute"].Label == "Mic");
+        Check("Icon and no-state round trip", back["c:x"].Icon == "\u2605" && back["c:x"].NoState);
+        var evil = new Dictionary<string, ButtonStyle>();
+        evil["mute"] = new ButtonStyle { Label = "a|b=c\td\ne" };
+        var evilBack = DeckLayout.ParseStyles(DeckLayout.SerializeStyles(evil));
+        Check("Separators in a label can't break saving", evilBack.Count == 1 && evilBack["mute"].Label == "a b c d e");
+        Check("Junk styles are ignored", DeckLayout.ParseStyles("garbage\t=x\tmute=#12|1").Count == 0);
+        Check("Bad colours are dropped", DeckLayout.ParseStyles("mute=red|||||0").Count == 0);
+        Check("Shade lightens", DeckLayout.Shade(Color.FromArgb(0, 0, 0), 0.5).R == 127 && DeckLayout.Shade(Color.FromArgb(200, 200, 200), -0.5).R == 100);
+        Check("Colorful defaults", DeckLayout.ColorfulDefault("share") == "#0048FE" && DeckLayout.ColorfulDefault("mute") == "#033C74");
+        Color fill; string label;
+        var green = new ButtonStyle { OnColor = "#112233", OffColor = "#445566" };
+        Check("On colour is used when live", DeckLook.Resolve("mute", new MeetingState { Muted = false }, green, true, out fill, out label) && fill == ColorTranslator.FromHtml("#112233"));
+        Check("Off colour is used when muted", DeckLook.Resolve("mute", new MeetingState { Muted = true }, green, true, out fill, out label) && fill == ColorTranslator.FromHtml("#445566"));
+        Check("Camera on uses the on colour", DeckLook.Resolve("cam", new MeetingState { CameraOn = true }, green, true, out fill, out label) && fill == ColorTranslator.FromHtml("#112233"));
+        Check("Global switch turns state colours off", !DeckLook.Resolve("mute", new MeetingState { Muted = true }, null, false, out fill, out label));
+        Check("Per-button switch turns them off", !DeckLook.Resolve("mute", new MeetingState { Muted = true }, new ButtonStyle { NoState = true }, true, out fill, out label));
+        Check("No custom colour keeps the default", DeckLook.Resolve("hand", new MeetingState { HandUp = true }, new ButtonStyle { Color = "#000000" }, true, out fill, out label) && fill == DeckLook.Yellow);
+    }
+
     static int Main()
     {
         Keys();
@@ -191,6 +231,7 @@ static class DeckModelTests
         Themes();
         Looks();
         Hotkeys();
+        Layouts();
         Console.WriteLine(failures == 0 ? "All passed." : failures + " failed.");
         return failures == 0 ? 0 : 1;
     }

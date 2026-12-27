@@ -230,6 +230,130 @@ namespace Krabbz.Blynclight
         }
     }
 
+    // How one button looks, as the user changed it. Empty fields mean "as the theme says".
+    class ButtonStyle
+    {
+        public string Color, OnColor, OffColor;   // #RRGGBB: normal tile, "on" state, "off/muted" state
+        public string Label, Icon;                // replaces the built-in name or icon
+        public bool NoState;                      // never colour this tile from the meeting state
+
+        public bool IsEmpty
+        {
+            get { return Color == null && OnColor == null && OffColor == null && Label == null && Icon == null && !NoState; }
+        }
+    }
+
+    // The order, size and per-button looks of the deck. No Windows calls, so it is unit tested.
+    static class DeckLayout
+    {
+        public const int DefaultSize = 125, MinSize = 70, MaxSize = 200;
+        public static readonly string[] SizeNames = { "Normal", "Large", "Extra large" };
+        public static readonly int[] SizePercents = { 100, 125, 150 };
+
+        // Tile colours to pick from: name, #RRGGBB. The empty one means "as the theme says".
+        public static readonly string[][] Presets =
+        {
+            new[] { "Theme", "" }, new[] { "Blue", "#0048FE" }, new[] { "Navy", "#033C74" }, new[] { "Teal", "#0F766E" },
+            new[] { "Green", "#15803D" }, new[] { "Purple", "#6D28D9" }, new[] { "Pink", "#BE185D" }, new[] { "Red", "#B91C1C" },
+            new[] { "Orange", "#C2410C" }, new[] { "Amber", "#B45309" }, new[] { "Slate", "#334155" }, new[] { "Black", "#111111" },
+        };
+
+        public static int ClampSize(int percent) { return Math.Max(MinSize, Math.Min(MaxSize, percent)); }
+
+        public static bool ValidHex(string text) { return text != null && Regex.IsMatch(text, "^#[0-9A-Fa-f]{6}$"); }
+
+        // The colour the tile has when nothing was chosen and the "Colorful" look is on.
+        public static string ColorfulDefault(string id)
+        {
+            switch (id)
+            {
+                case "share": return "#0048FE";
+                case "people": return "#0F766E";
+                case "leave": return "#1E3A8A";
+                default: return "#033C74";
+            }
+        }
+
+        // The saved order (ids, with "c:" in front of custom buttons) minus buttons that no longer exist,
+        // then any new ones at the end.
+        public static List<string> Order(string saved, IEnumerable<string> builtIn, IEnumerable<string> customIds)
+        {
+            var every = new List<string>(builtIn);
+            foreach (string id in customIds) every.Add("c:" + id);
+            var result = new List<string>();
+            if (!string.IsNullOrEmpty(saved))
+                foreach (string key in saved.Split(','))
+                    if (every.Contains(key) && !result.Contains(key)) result.Add(key);
+            foreach (string key in every) if (!result.Contains(key)) result.Add(key);
+            return result;
+        }
+
+        // Moves one button by step places (negative = earlier), stopping at the ends.
+        public static List<string> Move(List<string> keys, string key, int step)
+        {
+            var result = new List<string>(keys);
+            int i = result.IndexOf(key);
+            if (i < 0) return result;
+            int j = Math.Max(0, Math.Min(result.Count - 1, i + step));
+            result.RemoveAt(i);
+            result.Insert(j, key);
+            return result;
+        }
+
+        // "key=color|on|off|label|icon|nostate" entries joined by tabs; fields are cleaned so they can't break it.
+        static string Clean(string text, int max)
+        {
+            if (text == null) return "";
+            text = Regex.Replace(text, "[\\t\\r\\n|=]", " ").Trim();
+            return text.Length > max ? text.Substring(0, max) : text;
+        }
+
+        public static string SerializeStyles(Dictionary<string, ButtonStyle> styles)
+        {
+            var parts = new List<string>();
+            foreach (var pair in styles)
+            {
+                var st = pair.Value;
+                if (st == null || st.IsEmpty) continue;
+                parts.Add(Clean(pair.Key, 20) + "=" + (st.Color ?? "") + "|" + (st.OnColor ?? "") + "|" + (st.OffColor ?? "") + "|" +
+                    Clean(st.Label, 24) + "|" + Clean(st.Icon, 8) + "|" + (st.NoState ? "1" : "0"));
+            }
+            return string.Join("\t", parts.ToArray());
+        }
+
+        public static Dictionary<string, ButtonStyle> ParseStyles(string text)
+        {
+            var result = new Dictionary<string, ButtonStyle>();
+            if (string.IsNullOrEmpty(text)) return result;
+            foreach (string entry in text.Split('\t'))
+            {
+                int eq = entry.IndexOf('=');
+                if (eq <= 0) continue;
+                string[] f = entry.Substring(eq + 1).Split('|');
+                if (f.Length < 6) continue;
+                var st = new ButtonStyle
+                {
+                    Color = ValidHex(f[0]) ? f[0].ToUpperInvariant() : null,
+                    OnColor = ValidHex(f[1]) ? f[1].ToUpperInvariant() : null,
+                    OffColor = ValidHex(f[2]) ? f[2].ToUpperInvariant() : null,
+                    Label = f[3].Length > 0 ? f[3] : null,
+                    Icon = f[4].Length > 0 ? f[4] : null,
+                    NoState = f[5] == "1",
+                };
+                if (!st.IsEmpty) result[entry.Substring(0, eq)] = st;
+            }
+            return result;
+        }
+
+        // Lighter (amount > 0) or darker (< 0) version of a colour.
+        public static Color Shade(Color c, double amount)
+        {
+            int target = amount > 0 ? 255 : 0;
+            double a = Math.Abs(amount);
+            return Color.FromArgb((int)(c.R + (target - c.R) * a), (int)(c.G + (target - c.G) * a), (int)(c.B + (target - c.B) * a));
+        }
+    }
+
     // One button as read from a meeting window: its name and, for toggle buttons, whether it is on.
     class UiaButton
     {
@@ -466,6 +590,21 @@ namespace Krabbz.Blynclight
             if (id == "hand" && st.HandUp.HasValue && st.HandUp.Value) { fill = Yellow; label = "Hand Up"; return true; }
             if (id == "share" && st.Sharing.HasValue && st.Sharing.Value) { fill = Green; label = "Sharing"; return true; }
             return false;
+        }
+
+        // Like TryGet, with the user's colours for this button and the global "state colours" switch.
+        // isOn says which of the button's two colours was used.
+        public static bool Resolve(string id, MeetingState st, ButtonStyle style, bool stateColors, out Color fill, out string label)
+        {
+            fill = Color.Empty; label = null;
+            if (!stateColors || (style != null && style.NoState)) return false;
+            if (!TryGet(id, st, out fill, out label)) return false;
+            if (style == null) return true;
+            // Mute is the one button that is lit in both states: red when muted, green when live.
+            bool off = id == "mute" && st != null && st.Muted.HasValue && st.Muted.Value;
+            string custom = off ? style.OffColor : style.OnColor;
+            if (custom != null) fill = ColorTranslator.FromHtml(custom);
+            return true;
         }
 
         // The label for the "off" state of a toggle, shown in the muted text colour.

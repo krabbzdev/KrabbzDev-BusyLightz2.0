@@ -127,6 +127,26 @@ namespace Krabbz.Blynclight
             get { return GetString("DeckHidden") ?? ""; }
             set { SetString("DeckHidden", value); }
         }
+        // Deck look: order of the buttons ("id,id,c:customId"), size in percent, opacity in percent, whether tiles
+        // are colourful or follow the theme, whether the meeting state colours them, and per-button styles.
+        public static string DeckOrderSaved { get { return GetString("DeckOrder") ?? ""; } set { SetString("DeckOrder", value); } }
+        public static int DeckSize
+        {
+            get { return Ranged("DeckSize", DeckLayout.MinSize, DeckLayout.MaxSize, DeckLayout.DefaultSize); }
+            set { SetInt("DeckSize", DeckLayout.ClampSize(value)); }
+        }
+        public static int DeckOpacity
+        {
+            get { return Ranged("DeckOpacity", 40, 100, 100); }
+            set { SetInt("DeckOpacity", Math.Max(40, Math.Min(100, value))); }
+        }
+        public static bool DeckColorful { get { return Get("DeckColorful", true); } set { Set("DeckColorful", value); } }
+        public static bool DeckStateColors { get { return Get("DeckStateColors", true); } set { Set("DeckStateColors", value); } }
+        internal static Dictionary<string, ButtonStyle> DeckStyles
+        {
+            get { return DeckLayout.ParseStyles(GetString("DeckStyles")); }
+            set { SetString("DeckStyles", DeckLayout.SerializeStyles(value)); }
+        }
         // Hotkeys the user changed (see DeckHotkeys.Save). Empty means all defaults.
         public static string DeckHotkeysSaved
         {

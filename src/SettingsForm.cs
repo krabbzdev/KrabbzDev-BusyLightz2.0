@@ -185,13 +185,92 @@ namespace Krabbz.Blynclight
             Add(showNowButton);
             y += 36 + RowGap;
 
-            Heading("Buttons to show", DeckGlyph);
-            foreach (var action in DeckAction.All)
+            Heading("Look", DeckGlyph);
+            var sizeLabel = new Label { Text = "Size", AutoSize = true, Location = new Point(24, y + 4) };
+            Add(sizeLabel);
+            Info(sizeLabel, "How big the deck's buttons are. Normal, Large and Extra large are 100, 125 and 150 percent.");
+            var sizePicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(350, y, 130, 30) };
+            sizePicker.Items.AddRange(DeckLayout.SizeNames);
+            int sizeNow = AppSettings.DeckSize, sizeIndex = Array.IndexOf(DeckLayout.SizePercents, sizeNow);
+            if (sizeIndex < 0) { sizePicker.Items.Add("Custom (" + sizeNow + "%)"); sizeIndex = sizePicker.Items.Count - 1; }
+            sizePicker.SelectedIndex = sizeIndex;
+            sizePicker.SelectedIndexChanged += delegate
             {
-                string buttonId = action.Id;
-                var hiddenNow = new List<string>(AppSettings.DeckHiddenButtons.Split(','));
-                Box(action.Label, !hiddenNow.Contains(buttonId), v => SetDeckButtonShown(buttonId, v));
-            }
+                if (sizePicker.SelectedIndex < 0 || sizePicker.SelectedIndex >= DeckLayout.SizePercents.Length) return;
+                AppSettings.DeckSize = DeckLayout.SizePercents[sizePicker.SelectedIndex];
+                tray.ApplySettings();
+            };
+            Add(sizePicker);
+            y += 30 + RowGap;
+
+            var opacityLabel = new Label { Text = "Opacity", AutoSize = true, Location = new Point(24, y + 4) };
+            Add(opacityLabel);
+            Info(opacityLabel, "How solid the deck is. Lower it to see what is behind it.");
+            var opacityPicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(350, y, 130, 30) };
+            int[] opacities = { 100, 90, 80, 70, 60, 50, 40 };
+            foreach (int o in opacities) opacityPicker.Items.Add(o + "%");
+            int opacityIndex = 0;
+            for (int i = 0; i < opacities.Length; i++) if (Math.Abs(opacities[i] - AppSettings.DeckOpacity) < Math.Abs(opacities[opacityIndex] - AppSettings.DeckOpacity)) opacityIndex = i;
+            opacityPicker.SelectedIndex = opacityIndex;
+            opacityPicker.SelectedIndexChanged += delegate
+            {
+                if (opacityPicker.SelectedIndex < 0) return;
+                AppSettings.DeckOpacity = opacities[opacityPicker.SelectedIndex];
+                tray.ApplySettings();
+            };
+            Add(opacityPicker);
+            y += 30 + RowGap;
+
+            Box("Colorful buttons", AppSettings.DeckColorful, v => { AppSettings.DeckColorful = v; tray.ApplySettings(); },
+                help: "Each button has its own color. Untick it to use the Colors theme above for every button.");
+            Box("Color buttons by meeting state", AppSettings.DeckStateColors, v => { AppSettings.DeckStateColors = v; tray.ApplySettings(); },
+                help: "Mute turns red when you're muted and green when you're live, Camera and Share turn green, Hand turns yellow. Pick one button below to turn it off for just that one.");
+
+            Heading("Buttons", DeckGlyph);
+            var buttonHelp = new Label { Text = "Pick a button to move it, hide it, rename it or change its colors. Your own buttons are added further down.", AutoSize = false, Bounds = new Rectangle(24, y, width - 48, 40) };
+            Add(buttonHelp);
+            y += 44;
+            buttonList.Bounds = new Rectangle(24, y, 330, 180);
+            Add(buttonList);
+            buttonUp = new ModernButton { Text = "Move up", Bounds = new Rectangle(366, y, 110, 32) };
+            buttonDown = new ModernButton { Text = "Move down", Bounds = new Rectangle(366, y + 38, 110, 32) };
+            buttonShow = new ModernButton { Text = "Hide", Bounds = new Rectangle(366, y + 76, 110, 32) };
+            buttonReset = new ModernButton { Text = "Reset look", Bounds = new Rectangle(366, y + 114, 110, 32) };
+            Add(buttonUp);
+            Add(buttonDown);
+            Add(buttonShow);
+            Add(buttonReset);
+            y += 180 + RowGap;
+
+            Action<string, int, ComboBox> placeCombo = delegate(string text, int top, ComboBox combo)
+            {
+                Add(new Label { Text = text, AutoSize = true, Location = new Point(24, top + 4) });
+                combo.DropDownStyle = ComboBoxStyle.DropDownList;
+                combo.Bounds = new Rectangle(350, top, 130, 30);
+                foreach (var preset in DeckLayout.Presets) combo.Items.Add(preset[0]);
+                Add(combo);
+            };
+            Add(new Label { Text = "Name", AutoSize = true, Location = new Point(24, y + 4) });
+            buttonName.Bounds = new Rectangle(250, y, 150, 28);
+            buttonName.MaxLength = 24;
+            Add(buttonName);
+            buttonIcon.Bounds = new Rectangle(410, y, 70, 28);
+            buttonIcon.MaxLength = 4;
+            Add(buttonIcon);
+            y += 34;
+            placeCombo("Button color", y, buttonColor);
+            y += 34;
+            placeCombo("Color when on or live", y, buttonOnColor);
+            y += 34;
+            placeCombo("Color when off or muted", y, buttonOffColor);
+            y += 34;
+            buttonNoState.Text = "Don't color this button by meeting state";
+            buttonNoState.AutoSize = true;
+            buttonNoState.Location = new Point(24, y);
+            Add(buttonNoState);
+            y += 32 + RowGap;
+            WireButtonEditor();
+            RefreshButtonList(null);
 
             Heading("Hotkeys", DeckGlyph);
             var hotkeyHelp = new Label { Text = "Work from any program, even with the deck hidden. Separate several with commas. F13 to F24 suit a macro pad or mouse button.", AutoSize = false, Bounds = new Rectangle(24, y, width - 48, 40) };
@@ -1302,6 +1381,166 @@ namespace Krabbz.Blynclight
         readonly List<CustomButton> customButtons = AppSettings.DeckCustomButtons;
         ModernButton customAdd, customEdit, customRemove;
 
+        // ---- The Buttons editor: order, hide, rename and recolour (saved as soon as it changes) ----
+        readonly ListBox buttonList = new ListBox { IntegralHeight = false };
+        readonly List<string> buttonKeys = new List<string>();
+        readonly Dictionary<string, ButtonStyle> deckStyles = AppSettings.DeckStyles;
+        readonly TextBox buttonName = new TextBox(), buttonIcon = new TextBox();
+        readonly ComboBox buttonColor = new ComboBox(), buttonOnColor = new ComboBox(), buttonOffColor = new ComboBox();
+        readonly CheckBox buttonNoState = new CheckBox();
+        ModernButton buttonUp, buttonDown, buttonShow, buttonReset;
+        bool loadingButton;
+
+        static bool IsStateButton(string key) { return key == "mute" || key == "cam" || key == "hand" || key == "share"; }
+        static bool IsBuiltIn(string key) { return !key.StartsWith("c:"); }
+
+        string SelectedButtonKey { get { int i = buttonList.SelectedIndex; return i >= 0 && i < buttonKeys.Count ? buttonKeys[i] : null; } }
+
+        string ButtonText(string key)
+        {
+            ButtonStyle style;
+            deckStyles.TryGetValue(key, out style);
+            if (!IsBuiltIn(key))
+            {
+                foreach (var b in customButtons) if ("c:" + b.Id == key)
+                    return (style != null && style.Icon != null ? style.Icon : b.Icon) + "  " + (style != null && style.Label != null ? style.Label : b.Label) + "   (your button)";
+                return key;
+            }
+            var action = DeckAction.ById(key);
+            string text = (style != null && style.Icon != null ? style.Icon : action.Icon) + "  " + (style != null && style.Label != null ? style.Label : action.Label);
+            if (new List<string>(AppSettings.DeckHiddenButtons.Split(',')).Contains(key)) text += "   (hidden)";
+            return text;
+        }
+
+        // Fills the list in the deck's order. Keeps the selection on `select` (or where it was).
+        void RefreshButtonList(string select)
+        {
+            string keep = select ?? SelectedButtonKey;
+            var builtIn = new List<string>();
+            foreach (var a in DeckAction.All) builtIn.Add(a.Id);
+            var customIds = new List<string>();
+            foreach (var b in customButtons) customIds.Add(b.Id);
+            buttonKeys.Clear();
+            buttonKeys.AddRange(DeckLayout.Order(AppSettings.DeckOrderSaved, builtIn, customIds));
+            loadingButton = true;
+            buttonList.Items.Clear();
+            foreach (string key in buttonKeys) buttonList.Items.Add(ButtonText(key));
+            int at = keep == null ? 0 : buttonKeys.IndexOf(keep);
+            if (buttonKeys.Count > 0) buttonList.SelectedIndex = at < 0 ? 0 : at;
+            loadingButton = false;
+            LoadButtonEditor();
+        }
+
+        static void PickColor(ComboBox combo, string hex)
+        {
+            int found = 0;
+            for (int i = 0; i < DeckLayout.Presets.Length; i++)
+                if (hex != null && string.Equals(DeckLayout.Presets[i][1], hex, StringComparison.OrdinalIgnoreCase)) found = i;
+            combo.SelectedIndex = found;
+        }
+
+        static string ColorOf(ComboBox combo)
+        {
+            int i = combo.SelectedIndex;
+            return i <= 0 || i >= DeckLayout.Presets.Length ? null : DeckLayout.Presets[i][1];
+        }
+
+        void LoadButtonEditor()
+        {
+            string key = SelectedButtonKey;
+            loadingButton = true;
+            bool any = key != null;
+            ButtonStyle style = null;
+            if (any) deckStyles.TryGetValue(key, out style);
+            buttonName.Enabled = buttonIcon.Enabled = buttonColor.Enabled = buttonReset.Enabled = any;
+            buttonName.Text = style != null && style.Label != null ? style.Label : "";
+            buttonIcon.Text = style != null && style.Icon != null ? style.Icon : "";
+            PickColor(buttonColor, style == null ? null : style.Color);
+            bool state = any && IsStateButton(key);
+            buttonOnColor.Enabled = buttonNoState.Enabled = state;
+            buttonOffColor.Enabled = state && key == "mute";
+            PickColor(buttonOnColor, style == null ? null : style.OnColor);
+            PickColor(buttonOffColor, style == null ? null : style.OffColor);
+            buttonNoState.Checked = style != null && style.NoState;
+            int i = buttonList.SelectedIndex;
+            buttonUp.Enabled = any && i > 0;
+            buttonDown.Enabled = any && i < buttonKeys.Count - 1;
+            buttonShow.Enabled = any && IsBuiltIn(key);
+            buttonShow.Text = any && IsBuiltIn(key) && new List<string>(AppSettings.DeckHiddenButtons.Split(',')).Contains(key) ? "Show" : "Hide";
+            loadingButton = false;
+        }
+
+        void SaveDeckStyles()
+        {
+            var clean = new Dictionary<string, ButtonStyle>();
+            foreach (var pair in deckStyles) if (pair.Value != null && !pair.Value.IsEmpty) clean[pair.Key] = pair.Value;
+            AppSettings.DeckStyles = clean;
+            tray.ApplySettings();
+        }
+
+        // Called when any control of the editor changes: copies the controls into the selected button's style.
+        void EditedButton()
+        {
+            string key = SelectedButtonKey;
+            if (loadingButton || key == null) return;
+            ButtonStyle style;
+            if (!deckStyles.TryGetValue(key, out style)) { style = new ButtonStyle(); deckStyles[key] = style; }
+            string name = buttonName.Text.Trim(), icon = buttonIcon.Text.Trim();
+            style.Label = name.Length == 0 ? null : name;
+            style.Icon = icon.Length == 0 ? null : icon;
+            style.Color = ColorOf(buttonColor);
+            if (IsStateButton(key))
+            {
+                style.OnColor = ColorOf(buttonOnColor);
+                style.OffColor = key == "mute" ? ColorOf(buttonOffColor) : null;
+                style.NoState = buttonNoState.Checked;
+            }
+            SaveDeckStyles();
+            int at = buttonList.SelectedIndex;
+            loadingButton = true;
+            buttonList.Items[at] = ButtonText(key);
+            loadingButton = false;
+        }
+
+        void MoveButton(int step)
+        {
+            string key = SelectedButtonKey;
+            if (key == null) return;
+            var moved = DeckLayout.Move(buttonKeys, key, step);
+            AppSettings.DeckOrderSaved = string.Join(",", moved.ToArray());
+            tray.ApplySettings();
+            RefreshButtonList(key);
+        }
+
+        void WireButtonEditor()
+        {
+            buttonList.SelectedIndexChanged += delegate { if (!loadingButton) LoadButtonEditor(); };
+            buttonUp.Click += delegate { MoveButton(-1); };
+            buttonDown.Click += delegate { MoveButton(1); };
+            buttonShow.Click += delegate
+            {
+                string key = SelectedButtonKey;
+                if (key == null || !IsBuiltIn(key)) return;
+                bool hiddenNow = new List<string>(AppSettings.DeckHiddenButtons.Split(',')).Contains(key);
+                SetDeckButtonShown(key, hiddenNow);
+                RefreshButtonList(key);
+            };
+            buttonReset.Click += delegate
+            {
+                string key = SelectedButtonKey;
+                if (key == null) return;
+                deckStyles.Remove(key);
+                SaveDeckStyles();
+                RefreshButtonList(key);
+            };
+            buttonName.Leave += delegate { EditedButton(); };
+            buttonIcon.Leave += delegate { EditedButton(); };
+            buttonColor.SelectedIndexChanged += delegate { EditedButton(); };
+            buttonOnColor.SelectedIndexChanged += delegate { EditedButton(); };
+            buttonOffColor.SelectedIndexChanged += delegate { EditedButton(); };
+            buttonNoState.CheckedChanged += delegate { EditedButton(); };
+        }
+
         void SetDeckButtonShown(string id, bool shown)
         {
             var hidden = new List<string>(AppSettings.DeckHiddenButtons.Split(','));
@@ -1324,6 +1563,7 @@ namespace Krabbz.Blynclight
             foreach (var b in customButtons) customList.Items.Add(b.Icon + "  " + b.Label + "   (" + CustomButton.KindText(b.Kind) + ")");
             if (customButtons.Count > 0) customList.SelectedIndex = Math.Max(0, Math.Min(keep, customButtons.Count - 1));
             UpdateCustomButtons();
+            if (buttonUp != null) RefreshButtonList(null);
         }
 
         void UpdateCustomButtons()
