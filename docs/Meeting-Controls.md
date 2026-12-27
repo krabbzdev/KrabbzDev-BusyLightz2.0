@@ -6,7 +6,7 @@ Clicking a button finds your meeting (even when it's behind other windows), send
 
 ## Turning it on
 
-The **Meeting controls** switch is on the main window, in the row above the status buttons, so one click changes it. **Settings > Calls > Meeting controls** has the same choice, and the two stay in step.
+The **Meeting controls** switch is on the main window, in the row above the status buttons, so one click changes it. The **Meeting Controls** page in Settings (right after Calls) has the same choice, and the two stay in step.
 
 - **Auto (the default):** the deck opens when your microphone turns on and closes when the call ends. **Pop out** is there too if you've closed it.
 - **Manual:** while your microphone is in use, a **Pop out** button shows in the lower left of the status area (hover it for "Pop out meeting controls"). Click it to open the deck.
@@ -39,8 +39,9 @@ Mute turns red when you're muted and green when your mic is live. Camera and Sha
 
 ## Customizing
 
-**Settings > Calls > Customize the deck...** lets you:
+The **Meeting Controls** page in Settings has everything for the deck in one place. Changes apply straight away, and **Show Now** on that page lets you see them:
 
+- **Open the deck:** the Off / Manual / Auto choice.
 - **Pick the colors:** Match the app (follows Light or Dark, the default), ShowTech Blue, Midnight, Teams Purple, Graphite, Light or High Contrast.
 - **Hide buttons** you don't use.
 - **Add your own buttons** (up to 12): open an app, file or folder, open a website, send keys to the window you're in, or send keys to the meeting.

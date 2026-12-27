@@ -21,7 +21,7 @@ namespace Krabbz.Blynclight
     //  R4. Leave needs a second click within 3 seconds.
     //  R5. Any error is logged and shown on the deck. It never closes the app.
 
-    // How Settings > Calls > Meeting controls behaves.
+    // How Settings > Meeting Controls behaves.
     public enum MeetingControlsMode { Off = 0, Manual = 1, Auto = 2 }
 
     // A built-in deck button and what it sends to each meeting app.
@@ -607,7 +607,7 @@ namespace Krabbz.Blynclight
             bool none = status == "No meeting";
             TextRenderer.DrawText(g, (none ? "\u25CB " : "\u25CF ") + status, Theme.Small,
                 new Rectangle(Pad + 130, 0, 100, HeaderH), none ? palette.Muted : DeckLook.Green, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            string line = note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Calls)." : null);
+            string line = note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Meeting Controls)." : null);
             if (line != null)
                 TextRenderer.DrawText(g, line, Theme.Small, new Rectangle(Pad, Height - StatusH - 4, Width - Pad * 2, StatusH),
                     note != null ? Theme.Red : palette.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);

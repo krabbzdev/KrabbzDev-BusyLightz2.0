@@ -80,6 +80,25 @@ jobs:
           Get-Content tests\out\smoke.txt
           if ($p.ExitCode -ne 0) { throw 'The deck smoke test failed.' }
 
+      # Draws the real main window and each Settings page, so layout can be checked from the pictures. Best effort: it needs
+      # the app's own startup to work on the runner, so a failure here doesn't fail the build.
+      - name: Draw the main window and Settings pages
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $wpf = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF"
+          $files = (Get-ChildItem src\*.cs).FullName
+          & $csc /nologo /target:winexe /main:UiPictures /out:tests\UiPictures.exe "/resource:assets\alert-default.png,alert-default.png" `
+              /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll /reference:System.Web.dll /reference:System.Security.dll /reference:System.Management.dll `
+              "/reference:$wpf\UIAutomationClient.dll" "/reference:$wpf\UIAutomationTypes.dll" "/reference:$wpf\WindowsBase.dll" `
+              $files tests\UiPictures.cs
+          if ($LASTEXITCODE -ne 0) { throw 'The pictures program did not compile.' }
+          $p = Start-Process -FilePath .\tests\UiPictures.exe -ArgumentList 'tests\out' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'The pictures program took too long.' }
+          Get-Content tests\out\pictures.txt
+          if ($p.ExitCode -ne 0) { throw 'The pictures program failed.' }
+
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v4

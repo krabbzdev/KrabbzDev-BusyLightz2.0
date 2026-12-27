@@ -16,7 +16,7 @@ namespace Krabbz.Blynclight
         // Tags the version line, shown in the softer text color.
         const string VersionLabel = "version";
         // Page icons: Segoe MDL2 Assets settings gear, phone, people, microphone and keyboard.
-        const string GeneralGlyph = "\uE713", CallsGlyph = "\uE717", TeamsGlyph = "\uE716", MuteSyncGlyph = "\uE720", K2Glyph = "\uE765", AboutGlyph = "\uE946", LightGlyph = "\uE82F", MeetingGlyph = "\uE787";
+        const string GeneralGlyph = "\uE713", CallsGlyph = "\uE717", TeamsGlyph = "\uE716", MuteSyncGlyph = "\uE720", K2Glyph = "\uE765", AboutGlyph = "\uE946", LightGlyph = "\uE82F", MeetingGlyph = "\uE787", DeckGlyph = "\uE714";
 
         readonly TrayContext tray;
         readonly CheckBox startWithWindows, openWindow;
@@ -139,10 +139,14 @@ namespace Krabbz.Blynclight
             Box("Show me as Busy in Teams during calls in other apps", AppSettings.TeamsBusyOnCalls,
                 v => { AppSettings.TeamsBusyOnCalls = v; tray.ApplySettings(); },
                 help: "Sets your Teams status to Busy while you're on a call in another app, like Zoom or a softphone, and back afterwards. Needs Lightz, Camera, Mute! connected to Teams.");
-            // Meeting controls: Off, Manual or Auto.
-            var deckLabel = new Label { Text = "Meeting controls (Zoom and Teams buttons)", AutoSize = true, Location = new Point(24, y + 4) };
+            EndPage();
+
+            StartPage("Meeting Controls", DeckGlyph, PageColors.Deck, "A small always-on-top deck of Zoom and Teams buttons: Mute, Camera, Hand, Share and more.");
+            Heading(null, null);
+            // When the deck opens: Off, Manual or Auto (the main window has the same switch).
+            var deckLabel = new Label { Text = "Meeting controls", AutoSize = true, Location = new Point(24, y + 4) };
             Add(deckLabel);
-            Info(deckLabel, "A small always-on-top deck with Mute, Camera, Hand, Share and Leave for your Zoom or Teams meeting. It never takes the keyboard from what you're doing. Auto (the default): the deck opens when your mic turns on and closes when the call ends. Manual: a Pop out button shows in the main window while your mic is on. Off: not offered. Show Now in the main window opens it any time.");
+            Info(deckLabel, "Auto (the default): the deck opens when your mic turns on and closes when the call ends. Manual: a Pop out button shows in the main window while your mic is on. Off: not offered. Show Now opens it any time. The deck never takes the keyboard from what you're doing.");
             var deckMode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(350, y, 130, 30) };
             deckMode.Items.AddRange(new object[] { "Off", "Manual", "Auto" });
             deckMode.SelectedIndex = (int)AppSettings.MeetingControls;
@@ -158,14 +162,56 @@ namespace Krabbz.Blynclight
             tray.DisplayChanged += syncDeckMode;
             Disposed += delegate { tray.DisplayChanged -= syncDeckMode; };
             y += 30 + RowGap;
-            var customizeDeck = new Button { Text = "Customize the deck...", Bounds = new Rectangle(24, y, 220, 34) };
-            customizeDeck.Click += delegate
+
+            var themeLabel = new Label { Text = "Colors", AutoSize = true, Location = new Point(24, y + 4) };
+            Add(themeLabel);
+            Info(themeLabel, "Match the app follows your Light or Dark setting. The others are fixed color themes for the deck.");
+            var themePicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(350, y, 130, 30) };
+            themePicker.Items.AddRange(DeckThemes.Names);
+            themePicker.SelectedItem = AppSettings.DeckTheme;
+            if (themePicker.SelectedIndex < 0) themePicker.SelectedIndex = 0;
+            themePicker.SelectedIndexChanged += delegate
             {
-                using (var dialog = new MeetingDeckDialog()) dialog.ShowDialog(this);
+                var chosen = themePicker.SelectedItem as string;
+                if (chosen == null) return;
+                AppSettings.DeckTheme = chosen;
                 tray.ApplySettings();
             };
-            Add(customizeDeck);
-            y += 34 + RowGap;
+            Add(themePicker);
+            y += 30 + RowGap;
+
+            var showNowButton = new ModernButton { Text = "Show Now", Accent = true, Bounds = new Rectangle(24, y, 140, 36) };
+            showNowButton.Click += delegate { tray.ShowMeetingControlsNow(); };
+            Add(showNowButton);
+            y += 36 + RowGap;
+
+            Heading("Buttons to show", MeetingGlyph);
+            foreach (var action in DeckAction.All)
+            {
+                string buttonId = action.Id;
+                var hiddenNow = new List<string>(AppSettings.DeckHiddenButtons.Split(','));
+                Box(action.Label, !hiddenNow.Contains(buttonId), v => SetDeckButtonShown(buttonId, v));
+            }
+
+            Heading("Your own buttons", DeckGlyph);
+            var customHelp = new Label { Text = "Open an app, file, folder or website, or send keys. Up to " + CustomButton.Max + ".", AutoSize = false, Bounds = new Rectangle(24, y, width - 48, 22) };
+            Add(customHelp);
+            y += 28;
+            customList.Bounds = new Rectangle(24, y, 330, 150);
+            customList.DoubleClick += delegate { EditCustomButton(); };
+            customList.SelectedIndexChanged += delegate { UpdateCustomButtons(); };
+            Add(customList);
+            customAdd = new ModernButton { Text = "Add...", Bounds = new Rectangle(366, y, 110, 32) };
+            customEdit = new ModernButton { Text = "Edit...", Bounds = new Rectangle(366, y + 38, 110, 32) };
+            customRemove = new ModernButton { Text = "Remove", Bounds = new Rectangle(366, y + 76, 110, 32) };
+            customAdd.Click += delegate { AddCustomButton(); };
+            customEdit.Click += delegate { EditCustomButton(); };
+            customRemove.Click += delegate { RemoveCustomButton(); };
+            Add(customAdd);
+            Add(customEdit);
+            Add(customRemove);
+            y += 150 + RowGap;
+            RefreshCustomList();
             EndPage();
 
             StartPage("Microsoft Teams", TeamsGlyph, PageColors.Teams, "Follow your Teams status, and keep Teams in step with your lights.");
@@ -1184,6 +1230,80 @@ namespace Krabbz.Blynclight
             return minutes == 60 ? "1 hour" : minutes / 60 + " hours";
         }
 
+        // ---- Meeting Controls page: the user's own deck buttons, saved as soon as they change ----
+        readonly ListBox customList = new ListBox { IntegralHeight = false };
+        readonly List<CustomButton> customButtons = AppSettings.DeckCustomButtons;
+        ModernButton customAdd, customEdit, customRemove;
+
+        void SetDeckButtonShown(string id, bool shown)
+        {
+            var hidden = new List<string>(AppSettings.DeckHiddenButtons.Split(','));
+            hidden.RemoveAll(h => h.Length == 0 || h == id);
+            if (!shown) hidden.Add(id);
+            AppSettings.DeckHiddenButtons = string.Join(",", hidden.ToArray());
+            tray.ApplySettings();
+        }
+
+        void SaveCustomButtons()
+        {
+            AppSettings.DeckCustomButtons = customButtons;
+            tray.ApplySettings();
+        }
+
+        void RefreshCustomList()
+        {
+            int keep = customList.SelectedIndex;
+            customList.Items.Clear();
+            foreach (var b in customButtons) customList.Items.Add(b.Icon + "  " + b.Label + "   (" + CustomButton.KindText(b.Kind) + ")");
+            if (customButtons.Count > 0) customList.SelectedIndex = Math.Max(0, Math.Min(keep, customButtons.Count - 1));
+            UpdateCustomButtons();
+        }
+
+        void UpdateCustomButtons()
+        {
+            customAdd.Enabled = customButtons.Count < CustomButton.Max;
+            customEdit.Enabled = customRemove.Enabled = customList.SelectedIndex >= 0;
+        }
+
+        void AddCustomButton()
+        {
+            if (customButtons.Count >= CustomButton.Max) return;
+            var made = new CustomButton { Id = CustomButton.NewId(), Icon = "\u2B50", Kind = CustomButton.Open, Label = "", Target = "" };
+            using (var dialog = new CustomButtonDialog(made))
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                customButtons.Add(made);
+                SaveCustomButtons();
+                RefreshCustomList();
+                customList.SelectedIndex = customButtons.Count - 1;
+            }
+        }
+
+        void EditCustomButton()
+        {
+            int i = customList.SelectedIndex;
+            if (i < 0 || i >= customButtons.Count) return;
+            // Edit a copy, so Cancel leaves the button as it was.
+            var original = customButtons[i];
+            var copy = new CustomButton { Id = original.Id, Icon = original.Icon, Label = original.Label, Kind = original.Kind, Target = original.Target };
+            using (var dialog = new CustomButtonDialog(copy))
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                customButtons[i] = copy;
+                SaveCustomButtons();
+                RefreshCustomList();
+            }
+        }
+
+        void RemoveCustomButton()
+        {
+            int i = customList.SelectedIndex;
+            if (i < 0 || i >= customButtons.Count) return;
+            customButtons.RemoveAt(i);
+            SaveCustomButtons();
+            RefreshCustomList();
+        }
+
         void SideButton(CheckBox row, string text, EventHandler click)
         {
             var button = new ModernButton { Text = text, Bounds = new Rectangle(350, row.Top - 4, 130, 30) };
@@ -1368,6 +1488,7 @@ namespace Krabbz.Blynclight
         public static readonly Color Teams = Theme.Teams;
         public static readonly Color MuteSync = Color.FromArgb(48, 164, 108);
         public static readonly Color K2 = Color.FromArgb(247, 107, 21);
+        public static readonly Color Deck = Color.FromArgb(13, 148, 136);
         // Light Control's tile is a rainbow.
         public static readonly Color Light = Color.Empty;
         static readonly Color[] Rainbow = { Theme.Red, Color.FromArgb(247, 99, 12), Color.FromArgb(234, 179, 8), Theme.Green, Theme.CallBlue, Color.FromArgb(136, 23, 152) };

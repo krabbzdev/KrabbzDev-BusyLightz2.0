@@ -103,7 +103,7 @@ A small pop-up shortly before each meeting in your Microsoft 365 calendar, so yo
 
 [More about Meeting Alerts](docs/Meeting-Alerts.md).
 
-**Meeting controls:** a small always-on-top deck with Mute, Camera, Hand, Share and Leave for Zoom and Teams, so you don't hunt for the meeting window. Set it to Auto (opens when your mic turns on and closes when the call ends, the default), Manual (a *Pop out* button while your mic is on) or Off with the switch on the main window or in Settings > Calls. *Show Now* opens it any time. [More about Meeting Controls](docs/Meeting-Controls.md).
+**Meeting controls:** a small always-on-top deck with Mute, Camera, Hand, Share and Leave for Zoom and Teams, so you don't hunt for the meeting window. Set it to Auto (opens when your mic turns on and closes when the call ends, the default), Manual (a *Pop out* button while your mic is on) or Off with the switch on the main window or on the Meeting Controls page in Settings. *Show Now* opens it any time. [More about Meeting Controls](docs/Meeting-Controls.md).
 
 **Teams meeting transcripts (opt-in):** Lightz, Camera, Mute! can also save a copy of the transcript Teams makes of your Teams meetings as a text file, and tell you when it's ready. It records nothing itself, deletes its saved copies after 7 days by default, and an administrator of your Microsoft 365 has to approve the permission. [More about transcripts](docs/Meeting-Transcripts.md).
 
