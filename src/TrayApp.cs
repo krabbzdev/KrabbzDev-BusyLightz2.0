@@ -421,6 +421,7 @@ namespace Krabbz.Blynclight
                 if (id >= DeckHotkeyBase) DeckHotkeyPressed(id - DeckHotkeyBase);
                 else SetState(HotkeyStates[id]);
             };
+            deckHotkeyRetry.Tick += delegate { RegisterDeckHotkeys(); };
             RegisterDeckHotkeys();
             MeetingDeck.GetPresence = () => presence;
             MeetingDeck.OpenSettings = ShowSettings;
@@ -635,6 +636,7 @@ namespace Krabbz.Blynclight
             K2Connected = k2;
             Program.LogEvent(k2 ? "K2 key plugged in" : "K2 key unplugged");
             UpdateK2Listener();
+            RegisterDeckHotkeys();   // F13 and F14 belong to the K2 key while it is here
             UpdateDisplay();
         }
 
@@ -1084,6 +1086,7 @@ namespace Krabbz.Blynclight
         const int DeckHotkeyBase = 100;
         readonly List<string> deckHotkeyButtons = new List<string>();
         string lastDeckHotkeyProblem = "";
+        readonly System.Windows.Forms.Timer deckHotkeyRetry = new System.Windows.Forms.Timer { Interval = 30000 };
         // What couldn't be registered, in words, for the Settings page. Empty when all is fine.
         public static string DeckHotkeyProblems = "";
 
@@ -1100,6 +1103,7 @@ namespace Krabbz.Blynclight
             {
                 UnregisterDeckHotkeys();
                 var problems = new List<string>();
+                bool takenByOthers = false;
                 if (AppSettings.MeetingControls != MeetingControlsMode.Off)
                 {
                     bool k2 = K2Connected && !AppSettings.K2Disabled;
@@ -1111,6 +1115,7 @@ namespace Krabbz.Blynclight
                     foreach (var custom in AppSettings.DeckCustomButtons)
                         foreach (string combo in custom.HotkeyList()) wanted.Add(new[] { "c:" + custom.Id, custom.Label, combo });
                     var taken = new List<string>();
+                    bool oldDeckRunning = System.Diagnostics.Process.GetProcessesByName("MeetingDeck").Length > 0;
                     foreach (var entry in wanted)
                     {
                         string button = entry[0], name = entry[1], combo = entry[2];
@@ -1124,13 +1129,22 @@ namespace Krabbz.Blynclight
                         if (!DeckHotkeys.ToRegister(combo, out flags, out vk, out error)) { problems.Add(error); continue; }
                         int id = DeckHotkeyBase + deckHotkeyButtons.Count;
                         if (RegisterHotKey(messages.Handle, id, flags | MOD_NOREPEAT, vk)) deckHotkeyButtons.Add(button);
-                        else problems.Add(pretty + " is already used by another program");
+                        else
+                        {
+                            takenByOthers = true;
+                            problems.Add(pretty + (oldDeckRunning ? " is used by the old Meeting Deck app" : " is already used by another program"));
+                        }
                     }
                 }
                 DeckHotkeyProblems = string.Join("; ", problems.ToArray());
                 if (DeckHotkeyProblems != lastDeckHotkeyProblem && DeckHotkeyProblems.Length > 0)
-                    ShowBalloon("Meeting controls hotkey problem: " + DeckHotkeyProblems + ". Change it in Settings > Meeting Controls.", ToolTipIcon.Warning);
+                    ShowBalloon("Meeting controls hotkey problem: " + DeckHotkeyProblems + "." + (System.Diagnostics.Process.GetProcessesByName("MeetingDeck").Length > 0
+                        ? " Close the old Meeting Deck app (right-click it > Quit), and these hotkeys start working on their own."
+                        : " Change it in Settings > Meeting Controls."), ToolTipIcon.Warning);
                 lastDeckHotkeyProblem = DeckHotkeyProblems;
+                // Another program may let go of a hotkey later (the old Meeting Deck being closed): try again now and then.
+                if (takenByOthers) { if (!deckHotkeyRetry.Enabled) deckHotkeyRetry.Start(); }
+                else deckHotkeyRetry.Stop();
             });
         }
 

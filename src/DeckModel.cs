@@ -569,20 +569,44 @@ namespace Krabbz.Blynclight
     class MeetingState
     {
         public bool? Muted, CameraOn, HandUp, Sharing;
+        // Which of the four the buttons contradicted each other on (1 mute, 2 camera, 4 hand, 8 share). Those show the
+        // neutral tile, and an older value is not held over them.
+        public int Unclear;
+        // The names of the user's own audio, video, hand and share buttons that the reading used (generic labels such
+        // as "Mute, currently unmuted"), for the log. Never other people's buttons or any other window text.
+        public List<string> OwnNames = new List<string>();
+        public int ButtonCount;   // how many buttons were in the window (just a number, for the log)
+        // When each value was last read (UTC ticks), so an old value is only held for a short while.
+        long mutedAt, cameraAt, handAt, shareAt;
+
+        public const int HoldSeconds = 20;
 
         public bool Known { get { return Muted.HasValue || CameraOn.HasValue || HandUp.HasValue || Sharing.HasValue; } }
 
-        // Keeps older values where this reading couldn't tell (stops colours flickering).
-        public MeetingState MergedOver(MeetingState older)
+        // Keeps an older value where this reading couldn't tell (stops colours flickering when the toolbar is
+        // hidden for a moment), but only for HoldSeconds, and never where the buttons contradicted each other.
+        public MeetingState MergedOver(MeetingState older) { return MergedOver(older, DateTime.UtcNow); }
+
+        public MeetingState MergedOver(MeetingState older, DateTime nowUtc)
         {
             if (older == null) return this;
-            return new MeetingState
-            {
-                Muted = Muted ?? older.Muted,
-                CameraOn = CameraOn ?? older.CameraOn,
-                HandUp = HandUp ?? older.HandUp,
-                Sharing = Sharing ?? older.Sharing,
-            };
+            long now = nowUtc.Ticks;
+            var merged = new MeetingState { Unclear = Unclear, OwnNames = OwnNames, ButtonCount = ButtonCount };
+            merged.Muted = Pick(Muted, older.Muted, mutedAt, older.mutedAt, 1, now, out merged.mutedAt);
+            merged.CameraOn = Pick(CameraOn, older.CameraOn, cameraAt, older.cameraAt, 2, now, out merged.cameraAt);
+            merged.HandUp = Pick(HandUp, older.HandUp, handAt, older.handAt, 4, now, out merged.handAt);
+            merged.Sharing = Pick(Sharing, older.Sharing, shareAt, older.shareAt, 8, now, out merged.shareAt);
+            return merged;
+        }
+
+        bool? Pick(bool? fresh, bool? old, long freshAt, long oldAt, int bit, long now, out long at)
+        {
+            if (fresh.HasValue) { at = freshAt == 0 ? now : freshAt; return fresh; }
+            at = 0;
+            if ((Unclear & bit) != 0 || !old.HasValue) return null;
+            if (oldAt != 0 && now - oldAt > HoldSeconds * TimeSpan.TicksPerSecond) return null;
+            at = oldAt;
+            return old;
         }
 
         // 'Mic (Ctrl+Shift+M)' -> 'mic'; 'Camera, off' -> 'camera'.
@@ -593,45 +617,94 @@ namespace Krabbz.Blynclight
             return (cut >= 0 ? n.Substring(0, cut) : n).Trim();
         }
 
-        static bool Has(List<string> names, params string[] phrases)
+        // "Mute, currently unmuted, Alt+A" -> head "mute", state text "currently unmuted, alt+a".
+        static void Split(string lower, out string head, out string rest)
         {
-            foreach (string n in names) foreach (string p in phrases) if (n.Contains(p)) return true;
-            return false;
+            string n = lower.Trim();
+            int paren = n.IndexOf('(');
+            if (paren >= 0) n = n.Substring(0, paren).Trim();
+            int comma = n.IndexOf(',');
+            head = (comma >= 0 ? n.Substring(0, comma) : n).Trim();
+            rest = comma >= 0 ? n.Substring(comma + 1).Trim() : "";
+        }
+
+        // Only the user's own buttons: "Mute", "Unmute mic", "Stop Video", "Raise hand"... never "Mute all" or
+        // "Unmute Jane" (those have more words), so another person's button can't change the tile.
+        static readonly Regex AudioHead = new Regex(@"^(un)?mute( my)?( (mic|microphone|audio))?$", RegexOptions.Compiled);
+        static readonly Regex VideoHead = new Regex(@"^((start|stop)( my)? (video|camera)|turn (camera (on|off)|(on|off) camera))$", RegexOptions.Compiled);
+        static readonly Regex HandHead = new Regex(@"^(raise|lower)( your| my)? hand$", RegexOptions.Compiled);
+        static readonly Regex StopShareHead = new Regex(@"^stop( screen)? (sharing|share|presenting)( screen)?$", RegexOptions.Compiled);
+        static readonly Regex ShareHead = new Regex(@"^(share|share screen|share content|present)$", RegexOptions.Compiled);
+
+        // Adds what one button says to a field: 1 live/on/up, 0 muted/off/down. A contradiction marks it unclear.
+        static void Add(ref int say, ref bool clash, int value)
+        {
+            if (say == -1) say = value;
+            else if (say != value) clash = true;
         }
 
         public static MeetingState Parse(IList<UiaButton> buttons)
         {
             var state = new MeetingState();
-            var n = new List<string>();
-            if (buttons != null)
-                foreach (var b in buttons) if (b != null && !string.IsNullOrEmpty(b.Name)) n.Add(b.Name.ToLowerInvariant());
-            if (n.Count == 0) return state;
-
-            // Names that say what a click would do (Zoom, older Teams).
-            if (Has(n, "unmute")) state.Muted = true;
-            else
-            {
-                foreach (string x in n)
-                    if (x.Contains("mute") && !x.Contains("mute all") && !x.Contains("mute others") && !x.Contains("unmute")) { state.Muted = false; break; }
-            }
-            if (Has(n, "stop video", "stop my video", "turn camera off", "turn off camera", "stop camera")) state.CameraOn = true;
-            else if (Has(n, "start video", "start my video", "turn camera on", "turn on camera", "start camera")) state.CameraOn = false;
-            if (Has(n, "lower hand", "lower your hand")) state.HandUp = true;
-            else if (Has(n, "raise hand", "raise your hand")) state.HandUp = false;
-            if (Has(n, "stop share", "stop sharing", "stop presenting")) state.Sharing = true;
-
-            // Pressed / not pressed toggle buttons (new Teams: "Mic", "Camera", "Share").
+            if (buttons == null || buttons.Count == 0) return state;
+            state.ButtonCount = buttons.Count;
+            // -1 = nothing said yet. Values: for audio 1 = muted; for the others 1 = on / up / sharing.
+            int audio = -1, video = -1, hand = -1, share = -1;
+            bool audioClash = false, videoClash = false, handClash = false, shareClash = false;
+            bool shareButtonSeen = false;
             foreach (var b in buttons)
             {
-                if (b == null || !b.On.HasValue || string.IsNullOrEmpty(b.Name)) continue;
-                string name = Base(b.Name);
-                bool on = b.On.Value;
-                if ((name == "mic" || name == "microphone") && !state.Muted.HasValue) state.Muted = !on;
-                else if ((name == "camera" || name == "video") && !state.CameraOn.HasValue) state.CameraOn = on;
-                else if ((name == "raise" || name == "raise hand" || name == "hand") && !state.HandUp.HasValue) state.HandUp = on;
-                else if ((name == "share" || name == "share content" || name == "share screen" || name == "present") && !state.Sharing.HasValue) state.Sharing = on;
+                if (b == null || string.IsNullOrEmpty(b.Name)) continue;
+                string head, rest;
+                Split(b.Name.ToLowerInvariant(), out head, out rest);
+                if (AudioHead.IsMatch(head))
+                {
+                    state.OwnNames.Add(b.Name);
+                    // What a click would do, from the start of the name...
+                    int fromName = head.StartsWith("un") ? 1 : 0;
+                    // ...and, if the name says it, how the mic is now. "currently unmuted" means live.
+                    int fromState = -1;
+                    if (rest.Contains("currently unmuted") || rest.Contains("is unmuted") || rest == "unmuted") fromState = 0;
+                    else if (rest.Contains("currently muted") || rest.Contains("is muted") || rest == "muted") fromState = 1;
+                    if (fromState != -1) Add(ref audio, ref audioClash, fromState);
+                    else Add(ref audio, ref audioClash, fromName);
+                }
+                else if (VideoHead.IsMatch(head))
+                {
+                    state.OwnNames.Add(b.Name);
+                    bool stop = head.StartsWith("stop") || head.EndsWith(" off") || head.StartsWith("turn off");
+                    Add(ref video, ref videoClash, stop ? 1 : 0);
+                }
+                else if (HandHead.IsMatch(head)) { state.OwnNames.Add(b.Name); Add(ref hand, ref handClash, head.StartsWith("lower") ? 1 : 0); }
+                else if (StopShareHead.IsMatch(head)) { state.OwnNames.Add(b.Name); Add(ref share, ref shareClash, 1); }
+                else if (ShareHead.IsMatch(head))
+                {
+                    state.OwnNames.Add(b.Name);
+                    if (b.On.HasValue) Add(ref share, ref shareClash, b.On.Value ? 1 : 0);   // new Teams: a pressed Share button
+                    else shareButtonSeen = true;
+                }
+                else if (b.On.HasValue)
+                {
+                    // Pressed / not pressed toggle buttons (new Teams: "Mic", "Camera", "Share").
+                    string name = Base(b.Name);
+                    int on = b.On.Value ? 1 : 0;
+                    if (name == "mic" || name == "microphone") { state.OwnNames.Add(b.Name); Add(ref audio, ref audioClash, 1 - on); }
+                    else if (name == "camera" || name == "video") { state.OwnNames.Add(b.Name); Add(ref video, ref videoClash, on); }
+                    else if (name == "raise" || name == "raise hand" || name == "hand") { state.OwnNames.Add(b.Name); Add(ref hand, ref handClash, on); }
+                    else if (name == "share" || name == "share content" || name == "share screen" || name == "present") { state.OwnNames.Add(b.Name); Add(ref share, ref shareClash, on); }
+                }
             }
-            if (!state.Sharing.HasValue && Has(n, "share", "present")) state.Sharing = false;
+            if (share == -1 && !shareClash && shareButtonSeen) share = 0;
+            // A contradiction (say a "Mute" and an "Unmute" both showing) is no reading at all.
+            if (audioClash) state.Unclear |= 1; else if (audio != -1) state.Muted = audio == 1;
+            if (videoClash) state.Unclear |= 2; else if (video != -1) state.CameraOn = video == 1;
+            if (handClash) state.Unclear |= 4; else if (hand != -1) state.HandUp = hand == 1;
+            if (shareClash) state.Unclear |= 8; else if (share != -1) state.Sharing = share == 1;
+            long t = DateTime.UtcNow.Ticks;
+            if (state.Muted.HasValue) state.mutedAt = t;
+            if (state.CameraOn.HasValue) state.cameraAt = t;
+            if (state.HandUp.HasValue) state.handAt = t;
+            if (state.Sharing.HasValue) state.shareAt = t;
             return state;
         }
     }

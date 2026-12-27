@@ -295,12 +295,57 @@ static class DeckModelTests
         Check("Sixteen custom buttons are allowed", CustomButton.Max == 16);
     }
 
+    static void RealNames()
+    {
+        // Names as Zoom and Teams give them, including the state in the name, other people's buttons and look-alikes.
+        Check("'Mute, currently unmuted' is live (not muted)", P(B("Mute, currently unmuted, Alt+A")).Muted == false);
+        Check("'Unmute, currently muted' is muted", P(B("Unmute, currently muted, Alt+A")).Muted == true);
+        Check("'Mute (Alt+A)' is live", P(B("Mute (Alt+A)")).Muted == false);
+        Check("'Unmute (Alt+A)' is muted", P(B("Unmute (Alt+A)")).Muted == true);
+        Check("'mute my microphone' is live", P(B("mute my microphone")).Muted == false);
+        Check("'unmute my microphone' is muted", P(B("unmute my microphone")).Muted == true);
+        Check("A state in the name beats the verb", P(B("Mute, currently muted")).Muted == true);
+        Check("Someone else's Unmute button is ignored", P(B("Mute"), B("Unmute Jane Smith")).Muted == false);
+        Check("'Ask to unmute' is ignored", P(B("Mute"), B("Ask to Unmute")).Muted == false);
+        Check("'Unmute all' is ignored", P(B("Unmute"), B("Unmute all")).Muted == true);
+        Check("'Mute all' and 'Mute participants' are ignored", P(B("Mute all"), B("Mute participants on entry")).Muted == null);
+        Check("Mute and Unmute both showing is no reading", P(B("Mute"), B("Unmute")).Muted == null && (P(B("Mute"), B("Unmute")).Unclear & 1) != 0);
+        Check("A plain 'Audio' button says nothing", P(B("Audio"), B("Video")).Muted == null && P(B("Audio")).CameraOn == null);
+        Check("Audio button with the state in its name", P(B("Audio, muted")).Muted == null);
+        Check("Camera: 'Stop Video, currently on' style names", P(B("Stop Video (Alt+V)")).CameraOn == true && P(B("Start Video (Alt+V)")).CameraOn == false);
+        Check("Someone else's 'Stop video' is ignored", P(B("Start Video"), B("Stop video of Jane")).CameraOn == false);
+        Check("Start and Stop video both showing is no reading", P(B("Start Video"), B("Stop Video")).CameraOn == null);
+        Check("'Turn camera on' / 'Turn off camera'", P(B("Turn camera on")).CameraOn == false && P(B("Turn off camera")).CameraOn == true);
+        Check("'Lower all hands' is ignored", P(B("Raise hand"), B("Lower all hands")).HandUp == false);
+        Check("'Lower Hand' for another person is ignored", P(B("Raise hand"), B("Lower hand of Sam")).HandUp == false);
+        Check("'Stop Share' only counts exactly", P(B("Stop Share")).Sharing == true && P(B("Share Screen")).Sharing == false);
+        Check("'Share' in another word doesn't count", P(B("Share link with others")).Sharing == null);
+        Check("Teams Mic off with Zoom-style Mute both: contradiction", P(B("Mic", true), B("Unmute")).Muted == null);
+        var own = P(B("Mute, currently unmuted"), B("Stop Video"), B("Unmute Jane Smith"), B("Chat"));
+        Check("Only the user's own buttons are listed for the log", own.OwnNames.Count == 2 && own.OwnNames[0].StartsWith("Mute") && own.OwnNames[1] == "Stop Video");
+
+        // Holding an old value over a reading that can't tell.
+        var now = new DateTime(2026, 12, 27, 12, 0, 0, DateTimeKind.Utc);
+        var old = new MeetingState { Muted = true };
+        var fresh = MeetingState.Parse(new[] { B("Mute") });
+        var mergedFresh = new MeetingState().MergedOver(fresh);
+        Check("A new reading replaces the old one at once", fresh.MergedOver(old).Muted == false);
+        var gone = new MeetingState().MergedOver(fresh, DateTime.UtcNow.AddSeconds(5));
+        Check("A value is held for a few seconds when the toolbar can't be read", gone.Muted == false);
+        var late = new MeetingState().MergedOver(fresh, DateTime.UtcNow.AddSeconds(MeetingState.HoldSeconds + 5));
+        Check("It is dropped after that, so a stale mute is never shown for long", late.Muted == null);
+        var clash = MeetingState.Parse(new[] { B("Mute"), B("Unmute") });
+        Check("A contradiction is not held over from before", clash.MergedOver(fresh).Muted == null);
+        Check("Other fields are still held when one is unclear", MeetingState.Parse(new[] { B("Mute"), B("Unmute"), B("Stop Video") }).MergedOver(old).CameraOn == true);
+    }
+
     static int Main()
     {
         Keys();
         State();
         Names();
         Custom();
+        RealNames();
         Themes();
         Looks();
         Hotkeys();

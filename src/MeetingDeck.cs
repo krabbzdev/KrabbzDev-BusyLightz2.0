@@ -1005,14 +1005,35 @@ namespace Krabbz.Blynclight
             }
         }
 
+        string lastReadLog = "";
+
+        // One line in app.log each time what the deck reads from the meeting window changes: the answer, and the
+        // names of the user's own audio, video, hand and share buttons it was based on (so a wrong colour can be
+        // diagnosed). Never other people's buttons, participant names or other window text.
+        void LogReading(string app, MeetingState read)
+        {
+            Func<bool?, string> show = v => v.HasValue ? (v.Value ? "yes" : "no") : "unknown";
+            string line = app + ": muted " + show(read.Muted) + ", camera on " + show(read.CameraOn) + ", hand up " + show(read.HandUp) +
+                ", sharing " + show(read.Sharing) + (read.Unclear != 0 ? ", contradicting buttons (" + read.Unclear + ")" : "") +
+                "; " + read.ButtonCount + " buttons, own: [" + string.Join(" | ", read.OwnNames.ToArray()) + "]";
+            if (line == lastReadLog) return;
+            lastReadLog = line;
+            Program.LogEvent("Meeting controls read " + line);
+        }
+
         void ShowCheck(string text, MeetingState read, List<MeetingApp> open)
         {
             if (frozen) return;
             appsOpen = open;
             bool changed = text != status;
             status = text;
-            if (text == "No meeting") state = null;
-            else if (read != null && read.Known) state = read.MergedOver(state);
+            if (text == "No meeting") { state = null; lastReadLog = ""; }
+            else
+            {
+                if (read != null) LogReading(text, read);
+                if (read != null && read.Known) state = read.MergedOver(state);
+                else if (read != null && read.Unclear != 0 && state != null) state = read.MergedOver(state);
+            }
             if (changed) Invalidate();
             ApplyState();
         }
