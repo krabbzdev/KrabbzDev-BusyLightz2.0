@@ -284,6 +284,266 @@ namespace Krabbz.Blynclight
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
     }
 
+    // What the calendar card shows: today's meetings still to come, or why there are none to show.
+    class DeckAgendaData
+    {
+        public const string Loading = "loading", Ok = "ok", NeedSignIn = "signin", NeedAccess = "access", Failed = "error";
+        public string Status = Loading;
+        public string Message = "";
+        public List<CalendarMeeting> Todo = new List<CalendarMeeting>();   // soonest first
+    }
+
+    static class DeckAgendaStyle
+    {
+        public static Color BadgeColor(string app, Color fallback)
+        {
+            if (app == "Teams") return ColorTranslator.FromHtml("#5B5FC7");
+            if (app == "Zoom") return ColorTranslator.FromHtml("#0B5CFF");
+            return fallback;
+        }
+
+        // Join button / badge colours on a given background: white on the app colour, or the reverse if they'd blend.
+        public static void JoinColors(string app, Color fallback, Color on, out Color back, out Color fore)
+        {
+            Color c = BadgeColor(app, fallback);
+            if (DeckAgenda.Close(c, on)) { back = Color.White; fore = c; }
+            else { back = c; fore = Color.White; }
+        }
+
+        public static string AppOf(CalendarMeeting m) { return DeckAgenda.AppOf(m.JoinUrl, m.Location); }
+    }
+
+    // The "Up Next" card: the next meeting with its countdown and a Join button, or a short message with a button
+    // to fix what is missing (sign in, allow the calendar, retry).
+    class DeckCard : Control
+    {
+        public DeckPalette Palette;
+        public float Scale = 1f;
+        public DeckAgendaData Data = new DeckAgendaData();
+        public Action<CalendarMeeting> JoinClicked;
+        public Action FixClicked;
+        Rectangle actionRect = Rectangle.Empty;
+        Font small, body, bold, head;
+        float fontsFor;
+
+        public DeckCard()
+        {
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        }
+
+        void MakeFonts()
+        {
+            if (small != null && fontsFor == Scale) return;
+            DisposeFonts();
+            small = new Font("Segoe UI", 8f * Scale);
+            body = new Font("Segoe UI", 9f * Scale);
+            bold = new Font("Segoe UI", 10f * Scale, FontStyle.Bold);
+            head = new Font("Segoe UI", 8f * Scale, FontStyle.Bold);
+            fontsFor = Scale;
+        }
+
+        void DisposeFonts()
+        {
+            if (small == null) return;
+            small.Dispose(); body.Dispose(); bold.Dispose(); head.Dispose();
+            small = body = bold = head = null;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) DisposeFonts();
+            base.Dispose(disposing);
+        }
+
+        // The message and button text for each state that has no meeting to show.
+        string Title { get { switch (Data.Status) { case DeckAgendaData.NeedSignIn: return "Connect your calendar"; case DeckAgendaData.NeedAccess: return "Allow calendar access"; case DeckAgendaData.Failed: return "Calendar unavailable"; default: return "Loading your calendar..."; } } }
+        string Detail { get { switch (Data.Status) { case DeckAgendaData.NeedSignIn: return "Sign in to Microsoft Teams in Settings to see your meetings here."; case DeckAgendaData.NeedAccess: return "Read-only. The same access Meeting Alerts uses."; case DeckAgendaData.Failed: return Data.Message; default: return ""; } } }
+        string ActionText { get { switch (Data.Status) { case DeckAgendaData.NeedSignIn: return "Open Settings"; case DeckAgendaData.NeedAccess: return "Allow"; case DeckAgendaData.Failed: return "Retry"; default: return null; } } }
+
+        CalendarMeeting Next { get { return Data.Status == DeckAgendaData.Ok && Data.Todo.Count > 0 ? Data.Todo[0] : null; } }
+
+        Rectangle Inner { get { int pad = (int)(10 * Scale); return new Rectangle(pad, (int)(8 * Scale), Width - pad * 2, Height - (int)(16 * Scale)); } }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            MakeFonts();
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var p = Palette;
+            Theme.FillRounded(g, new Rectangle(0, 0, Width - 1, Height - 1), 10, p.Tile, p.Border);
+            var area = Inner;
+            const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+            actionRect = Rectangle.Empty;
+            var now = DateTime.UtcNow;
+            var next = Next;
+            string headText = next != null && next.StartUtc <= now ? "NOW" : "UP NEXT";
+            TextRenderer.DrawText(g, headText, head, new Rectangle(area.X, area.Y, area.Width, (int)(16 * Scale)), p.Accent, TextFormatFlags.NoPadding);
+            int y = area.Y + (int)(20 * Scale);
+            Action<string, Font, Color, int> line = delegate(string text, Font font, Color color, int maxH)
+            {
+                var r = new Rectangle(area.X, y, area.Width, maxH);
+                var size = TextRenderer.MeasureText(g, text, font, new Size(area.Width, maxH), Wrap);
+                TextRenderer.DrawText(g, text, font, r, color, Wrap);
+                y += Math.Min(size.Height, maxH) + (int)(2 * Scale);
+            };
+            if (Data.Status != DeckAgendaData.Ok)
+            {
+                line(Title, bold, p.Text, (int)(40 * Scale));
+                if (Detail.Length > 0) line(Detail, small, p.Muted, (int)(46 * Scale));
+                if (ActionText != null) actionRect = DrawPill(g, ActionText, area.X, area.Bottom - (int)(24 * Scale), p.Accent, Color.White);
+                return;
+            }
+            if (next == null)
+            {
+                line("No more meetings today", bold, p.Text, (int)(40 * Scale));
+                line("Enjoy the focus time.", small, p.Muted, (int)(20 * Scale));
+                return;
+            }
+            line(DeckAgenda.Shorten(next.Subject, 60), bold, p.Text, (int)(44 * Scale));
+            line(AgendaDraw.Times(next), small, p.Muted, (int)(18 * Scale));
+            string app = DeckAgendaStyle.AppOf(next);
+            string count = DeckAgenda.Countdown(next.StartUtc, next.EndUtc, now);
+            TextRenderer.DrawText(g, count, body, new Rectangle(area.X, y, area.Width, (int)(20 * Scale)), p.Accent, TextFormatFlags.NoPadding);
+            if (app != null)
+            {
+                int w = TextRenderer.MeasureText(g, count, body).Width + (int)(8 * Scale);
+                Color back, fore;
+                DeckAgendaStyle.JoinColors(app, p.Accent, p.Tile, out back, out fore);
+                DrawBadge(g, app, area.X + w, y + 1, back, fore);
+            }
+            if (!string.IsNullOrEmpty(next.JoinUrl))
+                actionRect = DrawPill(g, "Join", area.X, area.Bottom - (int)(26 * Scale), JoinBack(app), Color.White);
+        }
+
+        Color JoinBack(string app) { Color back, fore; DeckAgendaStyle.JoinColors(app, Palette.Accent, Palette.Tile, out back, out fore); return back; }
+
+        Rectangle DrawPill(Graphics g, string text, int x, int y, Color back, Color fore)
+        {
+            var size = TextRenderer.MeasureText(g, text, bold, new Size(Width, 40), TextFormatFlags.NoPadding);
+            var r = new Rectangle(x, y, size.Width + (int)(28 * Scale), size.Height + (int)(6 * Scale));
+            Theme.FillRounded(g, r, r.Height / 2, back, back);
+            TextRenderer.DrawText(g, text, bold, r, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            return r;
+        }
+
+        void DrawBadge(Graphics g, string text, int x, int y, Color back, Color fore)
+        {
+            var size = TextRenderer.MeasureText(g, text, head, new Size(Width, 40), TextFormatFlags.NoPadding);
+            var r = new Rectangle(x, y, size.Width + (int)(10 * Scale), size.Height + (int)(2 * Scale));
+            Theme.FillRounded(g, r, 4, back, back);
+            TextRenderer.DrawText(g, text, head, r, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            Cursor = actionRect.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button != MouseButtons.Left || !actionRect.Contains(e.Location)) return;
+            var next = Next;
+            if (next != null) { if (JoinClicked != null) JoinClicked(next); }
+            else if (FixClicked != null) FixClicked();
+        }
+    }
+
+    // "Later today": the next few meetings after the one on the card, one row each, with a Join button.
+    class DeckLater : Control
+    {
+        public DeckPalette Palette;
+        public float Scale = 1f;
+        public List<CalendarMeeting> Rows = new List<CalendarMeeting>();
+        public Action<CalendarMeeting> JoinClicked;
+        readonly List<KeyValuePair<Rectangle, CalendarMeeting>> joins = new List<KeyValuePair<Rectangle, CalendarMeeting>>();
+        Font small, bold;
+        float fontsFor;
+
+        public DeckLater()
+        {
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        }
+
+        public int RowH { get { return (int)(26 * Scale); } }
+        public int HeadH { get { return (int)(16 * Scale); } }
+        public int WantedHeight { get { return Rows.Count == 0 ? 0 : HeadH + Rows.Count * (RowH + (int)(3 * Scale)); } }
+
+        void MakeFonts()
+        {
+            if (small != null && fontsFor == Scale) return;
+            if (small != null) { small.Dispose(); bold.Dispose(); }
+            small = new Font("Segoe UI", 8f * Scale);
+            bold = new Font("Segoe UI", 8f * Scale, FontStyle.Bold);
+            fontsFor = Scale;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && small != null) { small.Dispose(); bold.Dispose(); small = bold = null; }
+            base.Dispose(disposing);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            MakeFonts();
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var p = Palette;
+            joins.Clear();
+            if (Rows.Count == 0) return;
+            const TextFormatFlags One = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+            TextRenderer.DrawText(g, "LATER TODAY", bold, new Rectangle(0, 0, Width, HeadH), p.Muted, TextFormatFlags.NoPadding);
+            var now = DateTime.UtcNow;
+            int y = HeadH;
+            foreach (var m in Rows)
+            {
+                var row = new Rectangle(0, y, Width - 1, RowH);
+                Theme.FillRounded(g, row, 8, p.Tile, p.Border);
+                int x = (int)(8 * Scale), timeW = (int)(64 * Scale);
+                TextRenderer.DrawText(g, m.StartUtc.ToLocalTime().ToShortTimeString(), bold, new Rectangle(x, y, timeW, RowH), p.Accent, One);
+                int right = row.Right - (int)(6 * Scale);
+                if (!string.IsNullOrEmpty(m.JoinUrl))
+                {
+                    string app = DeckAgendaStyle.AppOf(m);
+                    Color back, fore;
+                    DeckAgendaStyle.JoinColors(app, p.Accent, p.Tile, out back, out fore);
+                    int w = (int)(48 * Scale), h = RowH - (int)(8 * Scale);
+                    var jr = new Rectangle(right - w, y + (RowH - h) / 2, w, h);
+                    Theme.FillRounded(g, jr, h / 2, back, back);
+                    TextRenderer.DrawText(g, "Join", bold, jr, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    joins.Add(new KeyValuePair<Rectangle, CalendarMeeting>(jr, m));
+                    right = jr.Left - (int)(6 * Scale);
+                }
+                string count = DeckAgenda.Countdown(m.StartUtc, m.EndUtc, now);
+                int cw = (int)(78 * Scale);
+                TextRenderer.DrawText(g, count, small, new Rectangle(right - cw, y, cw, RowH), p.Muted, One | TextFormatFlags.Right);
+                right -= cw + (int)(4 * Scale);
+                TextRenderer.DrawText(g, DeckAgenda.Shorten(m.Subject, 48), small, new Rectangle(x + timeW, y, Math.Max(10, right - x - timeW), RowH), p.Text, One);
+                y += RowH + (int)(3 * Scale);
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            bool over = false;
+            foreach (var j in joins) if (j.Key.Contains(e.Location)) over = true;
+            Cursor = over ? Cursors.Hand : Cursors.Default;
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button != MouseButtons.Left) return;
+            foreach (var j in joins)
+                if (j.Key.Contains(e.Location) && JoinClicked != null) { JoinClicked(j.Value); return; }
+        }
+    }
+
     // The deck window: always on top, tool window, never activated.
     class MeetingDeckForm : Form
     {
@@ -297,6 +557,14 @@ namespace Krabbz.Blynclight
         readonly System.Windows.Forms.Timer armTimer = new System.Windows.Forms.Timer { Interval = 3000 };
         readonly System.Windows.Forms.Timer noteTimer = new System.Windows.Forms.Timer { Interval = 4000 };
         readonly Label close = new Label();
+        readonly DeckCard card = new DeckCard();
+        readonly DeckLater later = new DeckLater();
+        readonly System.Windows.Forms.Timer calendarTimer = new System.Windows.Forms.Timer { Interval = 5 * 60 * 1000 };
+        readonly System.Windows.Forms.Timer countdownTimer = new System.Windows.Forms.Timer { Interval = 30 * 1000 };
+        DeckAgendaData agenda = new DeckAgendaData();
+        int calendarBusy;
+        bool frozen;   // the build's picture test shows made-up data and keeps the real readings out
+        int gridBottom;
         List<DeckItem> items = new List<DeckItem>();
         DeckPalette palette;
         MeetingState state;           // last known mute/camera/hand/share state
@@ -325,6 +593,13 @@ namespace Krabbz.Blynclight
             close.Cursor = Cursors.Hand;
             close.Click += delegate { Close(); };
             Controls.Add(close);
+            card.JoinClicked = JoinMeeting;
+            card.FixClicked = FixCalendar;
+            later.JoinClicked = JoinMeeting;
+            Controls.Add(card);
+            Controls.Add(later);
+            calendarTimer.Tick += delegate { Program.Guard("Meeting controls calendar", RefreshCalendar); };
+            countdownTimer.Tick += delegate { Program.Guard("Meeting controls calendar", ShowAgenda); };
 
             poll.Tick += delegate { Program.Guard("Meeting controls", CheckMeeting); };
             armTimer.Tick += delegate { Disarm(); };
@@ -332,6 +607,9 @@ namespace Krabbz.Blynclight
             Rebuild();
             CheckMeeting();
             poll.Start();
+            calendarTimer.Start();
+            countdownTimer.Start();
+            RefreshCalendar();
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -420,8 +698,17 @@ namespace Krabbz.Blynclight
             bool colorful = AppSettings.DeckColorful;
 
             int rows = Math.Max(1, (items.Count + Columns - 1) / Columns);
-            ClientSize = new Size(Pad * 2 + Columns * TileW + (Columns - 1) * Gap, HeaderH + rows * TileH + (rows - 1) * Gap + StatusH + Pad);
+            int gridW = Columns * TileW + (Columns - 1) * Gap;
+            int cardW = AppSettings.DeckCalendar ? (int)(196 * scale) : 0;
+            int totalW = Pad * 2 + gridW + (cardW > 0 ? Gap * 2 + cardW : 0);
+            gridBottom = HeaderH + rows * TileH + (rows - 1) * Gap;
+            ClientSize = new Size(totalW, gridBottom + StatusH + Pad);
             close.Bounds = new Rectangle(ClientSize.Width - 34, 2, 28, 26);
+            card.Palette = later.Palette = palette;
+            card.Scale = later.Scale = scale;
+            card.Visible = cardW > 0;
+            card.Bounds = new Rectangle(Pad + gridW + Gap * 2, HeaderH, cardW, Math.Min(rows, 2) * TileH + (Math.Min(rows, 2) - 1) * Gap);
+            later.Bounds = new Rectangle(Pad, gridBottom + Gap, totalW - Pad * 2, 0);
 
             for (int i = 0; i < items.Count; i++)
             {
@@ -441,7 +728,112 @@ namespace Krabbz.Blynclight
                 Controls.Add(tile);
             }
             ApplyState();
+            ShowAgenda();
             Invalidate();
+        }
+
+        // For the build's picture test only: show made-up meetings and a made-up meeting state.
+        internal void ShowSample(DeckAgendaData data, MeetingState sample, string app)
+        {
+            frozen = true;
+            agenda = data;
+            state = sample;
+            status = app;
+            ApplyState();
+            ShowAgenda();
+        }
+
+        // Fills the card and the Later today rows from the latest calendar reading, and resizes the deck to fit.
+        void ShowAgenda()
+        {
+            if (IsDisposed) return;
+            var now = DateTime.UtcNow;
+            var todo = new List<CalendarMeeting>();
+            foreach (var m in agenda.Todo)
+                if (DeckAgenda.IsUpcoming(m.IsAllDay, m.IsCancelled, m.Response, m.EndUtc, now)) todo.Add(m);
+            var view = new DeckAgendaData { Status = agenda.Status, Message = agenda.Message, Todo = todo };
+            card.Data = view;
+            var rest = new List<CalendarMeeting>();
+            if (AppSettings.DeckCalendar && view.Status == DeckAgendaData.Ok)
+                for (int i = 1; i < todo.Count && rest.Count < AppSettings.DeckLaterCount; i++) rest.Add(todo[i]);
+            later.Rows = rest;
+            int wanted = later.WantedHeight;
+            later.Visible = wanted > 0;
+            later.Bounds = new Rectangle(later.Left, gridBottom + Gap, later.Width, wanted);
+            int bottom = wanted > 0 ? gridBottom + Gap + wanted : gridBottom;
+            int height = bottom + StatusH + Pad;
+            if (ClientSize.Height != height) ClientSize = new Size(ClientSize.Width, height);
+            card.Invalidate();
+            later.Invalidate();
+            Invalidate();
+        }
+
+        // Reads today's meetings in the background (the calendar the Meeting Alerts already use).
+        void RefreshCalendar()
+        {
+            if (!AppSettings.DeckCalendar) return;
+            if (Interlocked.CompareExchange(ref calendarBusy, 1, 0) != 0) return;
+            Program.Background("Meeting controls calendar", delegate
+            {
+                var data = new DeckAgendaData();
+                try
+                {
+                    var presence = MeetingDeck.GetPresence == null ? null : MeetingDeck.GetPresence();
+                    if (presence == null || !presence.SignedIn) data.Status = DeckAgendaData.NeedSignIn;
+                    else if (!presence.CalendarGranted) data.Status = DeckAgendaData.NeedAccess;
+                    else
+                    {
+                        var from = DateTime.Today.ToUniversalTime();
+                        var found = presence.GetMeetings(from, from.AddDays(1));
+                        found.Sort(delegate(CalendarMeeting a, CalendarMeeting b) { return a.StartUtc.CompareTo(b.StartUtc); });
+                        data.Todo = found;
+                        data.Status = DeckAgendaData.Ok;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    data.Status = DeckAgendaData.Failed;
+                    data.Message = ex.Message;
+                    Program.LogEvent("Meeting controls couldn't read the calendar: " + ex.Message);
+                }
+                finally { Interlocked.Exchange(ref calendarBusy, 0); }
+                try { BeginInvoke((Action)delegate { if (frozen) return; agenda = data; ShowAgenda(); }); }
+                catch (InvalidOperationException) { }   // the deck was closed meanwhile
+            });
+        }
+
+        // The card's button when something is missing: open Settings, allow the calendar, or try again.
+        void FixCalendar()
+        {
+            Program.Guard("Meeting controls calendar", delegate
+            {
+                if (agenda.Status == DeckAgendaData.NeedSignIn) { if (MeetingDeck.OpenSettings != null) MeetingDeck.OpenSettings(); }
+                else if (agenda.Status == DeckAgendaData.NeedAccess)
+                {
+                    if (MeetingDeck.GrantCalendar != null) MeetingDeck.GrantCalendar();
+                    // Look again shortly, once the sign-in in the browser is done.
+                    var again = new System.Windows.Forms.Timer { Interval = 20000 };
+                    again.Tick += delegate { again.Stop(); again.Dispose(); if (!IsDisposed) RefreshCalendar(); };
+                    again.Start();
+                }
+                else { agenda = new DeckAgendaData(); ShowAgenda(); RefreshCalendar(); }
+            });
+        }
+
+        void JoinMeeting(CalendarMeeting m)
+        {
+            Program.Guard("Meeting controls calendar", delegate
+            {
+                string link = DeckAgenda.AppLink(m.JoinUrl, DeckAgendaStyle.AppOf(m));
+                if (link == null) { ShowNote("That meeting's link can't be opened."); return; }
+                try { System.Diagnostics.Process.Start(link); }
+                catch (Exception)
+                {
+                    // No Teams or Zoom app to take the link: use the browser.
+                    try { System.Diagnostics.Process.Start(m.JoinUrl); }
+                    catch (Exception ex) { Program.LogError("Joining a meeting", ex); ShowNote("Couldn't open the meeting."); }
+                }
+            });
         }
 
         // Puts the deck where the user left it (if that's still on a screen). Otherwise beside the main window (near),
@@ -579,6 +971,7 @@ namespace Krabbz.Blynclight
 
         void ShowCheck(string text, MeetingState read)
         {
+            if (frozen) return;
             bool changed = text != status;
             status = text;
             if (text == "No meeting") state = null;
@@ -701,6 +1094,8 @@ namespace Krabbz.Blynclight
                 armTimer.Dispose();
                 noteTimer.Dispose();
                 flashTimer.Dispose();
+                calendarTimer.Dispose();
+                countdownTimer.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -856,6 +1251,10 @@ namespace Krabbz.Blynclight
 
         // The meeting window a button or hotkey last worked on. Written on the UI thread only.
         public static IntPtr LastMeeting = IntPtr.Zero;
+
+        // Set by the app: the Microsoft sign-in the calendar card reads from, and what its buttons do.
+        public static Func<TeamsPresence> GetPresence;
+        public static Action OpenSettings, GrantCalendar;
 
         public static bool IsOpen { get { return form != null && !form.IsDisposed && form.Visible; } }
 

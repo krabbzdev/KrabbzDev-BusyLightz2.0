@@ -98,6 +98,23 @@ static class DeckSmoke
                 Check("The deck is topmost", deck.TopMost);
                 Save(deck, Path.Combine(outDir, "deck.png"));
 
+                // Made-up meetings and meeting state, to see the card, the rows and the state colours.
+                var now = DateTime.UtcNow;
+                Func<string, int, int, string, string, CalendarMeeting> meet = (subject, startMin, lenMin, url, response) =>
+                    new CalendarMeeting { Id = subject, Subject = subject, StartUtc = now.AddMinutes(startMin), EndUtc = now.AddMinutes(startMin + lenMin), JoinUrl = url, Response = response, Location = "" };
+                var sample = new DeckAgendaData { Status = DeckAgendaData.Ok };
+                sample.Todo.Add(meet("Weekly team check-in", 12, 30, "https://teams.microsoft.com/l/meetup-join/demo", "accepted"));
+                sample.Todo.Add(meet("Project kickoff with Contoso", 75, 60, "https://us02web.zoom.us/j/123456789", "accepted"));
+                sample.Todo.Add(meet("Lunch and learn", 150, 45, "", "tentativelyAccepted"));
+                sample.Todo.Add(meet("Quarterly planning review", 240, 90, "https://teams.microsoft.com/l/meetup-join/demo2", "accepted"));
+                deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
+                Pump(400);
+                Check("The deck with meetings is on a screen", deck.Width > 600, deck.Width + "x" + deck.Height);
+                Save(deck, Path.Combine(outDir, "deck-meetings.png"));
+                deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.NeedAccess }, new MeetingState { Muted = false, CameraOn = false }, "Zoom");
+                Pump(300);
+                Save(deck, Path.Combine(outDir, "deck-needs-access.png"));
+
                 MeetingDeck.ShowNow(null);
                 Pump(300);
                 Check("Show Now again keeps it visible", deck.Visible);

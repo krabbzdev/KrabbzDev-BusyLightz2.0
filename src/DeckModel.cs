@@ -354,6 +354,84 @@ namespace Krabbz.Blynclight
         }
     }
 
+    // Rules for the deck's calendar card ("Up Next" and "Later today"): which meetings count, the countdown wording,
+    // and the link that opens a meeting in the Teams or Zoom app. No Windows calls, so it is unit tested.
+    static class DeckAgenda
+    {
+        // Still to come or in progress, and not all-day, cancelled or declined.
+        public static bool IsUpcoming(bool allDay, bool cancelled, string response, DateTime endUtc, DateTime nowUtc)
+        {
+            if (allDay || cancelled) return false;
+            if (string.Equals(response, "declined", StringComparison.OrdinalIgnoreCase)) return false;
+            return endUtc > nowUtc;
+        }
+
+        // "Now · 12m left", "in 5m", "in 1h 30m", "Starting".
+        public static string Countdown(DateTime startUtc, DateTime endUtc, DateTime nowUtc)
+        {
+            if (startUtc <= nowUtc && nowUtc < endUtc)
+            {
+                int left = (int)((endUtc - nowUtc).TotalMinutes);
+                return left > 0 ? "Now \u00B7 " + left + "m left" : "Now \u00B7 ending";
+            }
+            double seconds = (startUtc - nowUtc).TotalSeconds;
+            int mins = (int)(seconds / 60) + (seconds % 60 > 0 ? 1 : 0);
+            if (mins <= 0) return "Starting";
+            if (mins < 60) return "in " + mins + "m";
+            int h = mins / 60, r = mins % 60;
+            return r > 0 ? "in " + h + "h " + r + "m" : "in " + h + "h";
+        }
+
+        // "Teams", "Zoom", "Meet" or null, from the meeting's join link (or, failing that, its place).
+        public static string AppOf(string joinUrl, string location)
+        {
+            string text = ((joinUrl ?? "") + " " + (location ?? "")).ToLowerInvariant();
+            if (text.Contains("zoom.us")) return "Zoom";
+            if (text.Contains("teams.microsoft.com") || text.Contains("teams.live.com")) return "Teams";
+            if (text.Contains("meet.google.com")) return "Meet";
+            return null;
+        }
+
+        static readonly Regex ZoomPath = new Regex("^/(?:j|w|s)/(\\d+)", RegexOptions.IgnoreCase);
+
+        // Opens the meeting in the desktop app instead of a browser tab where it can; else the link itself.
+        // Returns null for anything that isn't an http or https link.
+        public static string AppLink(string url, string app)
+        {
+            Uri uri;
+            if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out uri)) return null;
+            if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) return null;
+            if (app == "Teams" && uri.Host.Equals("teams.microsoft.com", StringComparison.OrdinalIgnoreCase))
+                return "msteams:" + uri.PathAndQuery;
+            if (app == "Zoom")
+            {
+                var m = ZoomPath.Match(uri.AbsolutePath);
+                if (m.Success)
+                {
+                    string link = "zoommtg://" + uri.Host + "/join?action=join&confno=" + m.Groups[1].Value;
+                    var pwd = Regex.Match(uri.Query, "[?&]pwd=([^&]+)");
+                    if (pwd.Success) link += "&pwd=" + pwd.Groups[1].Value;
+                    return link;
+                }
+            }
+            return url;
+        }
+
+        public static string Shorten(string text, int max)
+        {
+            text = (text ?? "").Trim();
+            if (text.Length == 0) return "(no subject)";
+            return text.Length <= max ? text : text.Substring(0, max - 1) + "\u2026";
+        }
+
+        // True if two colours are near enough that one would not show up on the other.
+        public static bool Close(Color a, Color b)
+        {
+            double d = Math.Sqrt(Math.Pow(a.R - b.R, 2) + Math.Pow(a.G - b.G, 2) + Math.Pow(a.B - b.B, 2));
+            return d < 70;
+        }
+    }
+
     // One button as read from a meeting window: its name and, for toggle buttons, whether it is on.
     class UiaButton
     {

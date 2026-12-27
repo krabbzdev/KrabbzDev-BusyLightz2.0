@@ -140,6 +140,13 @@ namespace Krabbz.Blynclight
             get { return Ranged("DeckOpacity", 40, 100, 100); }
             set { SetInt("DeckOpacity", Math.Max(40, Math.Min(100, value))); }
         }
+        // The "Up Next" card and how many "Later today" rows (0 to 6).
+        public static bool DeckCalendar { get { return Get("DeckCalendar", true); } set { Set("DeckCalendar", value); } }
+        public static int DeckLaterCount
+        {
+            get { return Ranged("DeckLater", 0, 6, 3); }
+            set { SetInt("DeckLater", Math.Max(0, Math.Min(6, value))); }
+        }
         public static bool DeckColorful { get { return Get("DeckColorful", true); } set { Set("DeckColorful", value); } }
         public static bool DeckStateColors { get { return Get("DeckStateColors", true); } set { Set("DeckStateColors", value); } }
         internal static Dictionary<string, ButtonStyle> DeckStyles

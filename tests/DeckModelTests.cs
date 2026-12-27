@@ -222,6 +222,36 @@ static class DeckModelTests
         Check("No custom colour keeps the default", DeckLook.Resolve("hand", new MeetingState { HandUp = true }, new ButtonStyle { Color = "#000000" }, true, out fill, out label) && fill == DeckLook.Yellow);
     }
 
+    static void Agenda()
+    {
+        var now = new DateTime(2026, 12, 27, 15, 0, 0, DateTimeKind.Utc);
+        Check("A meeting still to come counts", DeckAgenda.IsUpcoming(false, false, "accepted", now.AddHours(1), now));
+        Check("A meeting that ended does not", !DeckAgenda.IsUpcoming(false, false, "accepted", now.AddMinutes(-1), now));
+        Check("All-day does not count", !DeckAgenda.IsUpcoming(true, false, "", now.AddHours(1), now));
+        Check("Cancelled does not count", !DeckAgenda.IsUpcoming(false, true, "", now.AddHours(1), now));
+        Check("Declined does not count", !DeckAgenda.IsUpcoming(false, false, "Declined", now.AddHours(1), now));
+        Check("Tentative counts", DeckAgenda.IsUpcoming(false, false, "tentativelyAccepted", now.AddHours(1), now));
+        Check("In progress shows minutes left", DeckAgenda.Countdown(now.AddMinutes(-10), now.AddMinutes(20), now) == "Now \u00B7 20m left");
+        Check("Last minute is ending", DeckAgenda.Countdown(now.AddMinutes(-10), now.AddSeconds(30), now) == "Now \u00B7 ending");
+        Check("In 5 minutes", DeckAgenda.Countdown(now.AddMinutes(5), now.AddHours(1), now) == "in 5m");
+        Check("A part minute rounds up", DeckAgenda.Countdown(now.AddSeconds(90), now.AddHours(1), now) == "in 2m");
+        Check("Under a minute is 1m", DeckAgenda.Countdown(now.AddSeconds(20), now.AddHours(1), now) == "in 1m");
+        Check("In an hour", DeckAgenda.Countdown(now.AddHours(1), now.AddHours(2), now) == "in 1h");
+        Check("In 1h 30m", DeckAgenda.Countdown(now.AddMinutes(90), now.AddHours(3), now) == "in 1h 30m");
+        Check("Starting right now", DeckAgenda.Countdown(now, now.AddHours(1), now).StartsWith("Now"));
+        Check("Teams link detected", DeckAgenda.AppOf("https://teams.microsoft.com/l/meetup-join/abc", "") == "Teams");
+        Check("Zoom link detected", DeckAgenda.AppOf("", "https://us02web.zoom.us/j/123") == "Zoom");
+        Check("Meet link detected", DeckAgenda.AppOf("https://meet.google.com/abc-defg-hij", null) == "Meet");
+        Check("No link, no app", DeckAgenda.AppOf("", "Room 4") == null);
+        Check("Teams opens in the app", DeckAgenda.AppLink("https://teams.microsoft.com/l/meetup-join/19%3a123?x=1", "Teams") == "msteams:/l/meetup-join/19%3a123?x=1");
+        Check("Zoom opens in the app", DeckAgenda.AppLink("https://us02web.zoom.us/j/123456789?pwd=abc", "Zoom") == "zoommtg://us02web.zoom.us/join?action=join&confno=123456789&pwd=abc");
+        Check("Zoom without a password", DeckAgenda.AppLink("https://zoom.us/j/555", "Zoom") == "zoommtg://zoom.us/join?action=join&confno=555");
+        Check("Other links stay as they are", DeckAgenda.AppLink("https://meet.google.com/abc", "Meet") == "https://meet.google.com/abc");
+        Check("Non-web links are refused", DeckAgenda.AppLink("file:///c:/windows/system32/calc.exe", null) == null && DeckAgenda.AppLink("javascript:alert(1)", null) == null && DeckAgenda.AppLink("", null) == null);
+        Check("Long subjects are cut", DeckAgenda.Shorten(new string('a', 70), 10).Length == 10 && DeckAgenda.Shorten("  ", 10) == "(no subject)" && DeckAgenda.Shorten("Standup", 10) == "Standup");
+        Check("Close colours", DeckAgenda.Close(Color.FromArgb(0, 72, 254), Color.FromArgb(10, 80, 250)) && !DeckAgenda.Close(Color.White, Color.Black));
+    }
+
     static int Main()
     {
         Keys();
@@ -232,6 +262,7 @@ static class DeckModelTests
         Looks();
         Hotkeys();
         Layouts();
+        Agenda();
         Console.WriteLine(failures == 0 ? "All passed." : failures + " failed.");
         return failures == 0 ? 0 : 1;
     }

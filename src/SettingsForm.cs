@@ -226,6 +226,24 @@ namespace Krabbz.Blynclight
             Box("Color buttons by meeting state", AppSettings.DeckStateColors, v => { AppSettings.DeckStateColors = v; tray.ApplySettings(); },
                 help: "Mute turns red when you're muted and green when you're live, Camera and Share turn green, Hand turns yellow. Pick one button below to turn it off for just that one.");
 
+            Heading("Calendar", DeckGlyph);
+            Box("Show my next meeting (Up Next)", AppSettings.DeckCalendar, v => { AppSettings.DeckCalendar = v; tray.ApplySettings(); },
+                help: "A card beside the buttons with your next meeting, a countdown and a Join button. Uses the calendar access from Meeting Alerts (read only). Declined meetings are left out.");
+            var laterLabel = new Label { Text = "Later today rows", AutoSize = true, Location = new Point(24, y + 4) };
+            Add(laterLabel);
+            Info(laterLabel, "How many of today's later meetings to list under the buttons, each with a Join button. 0 hides the list.");
+            var laterPicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(350, y, 130, 30) };
+            for (int n = 0; n <= 6; n++) laterPicker.Items.Add(n == 0 ? "None" : n.ToString());
+            laterPicker.SelectedIndex = AppSettings.DeckLaterCount;
+            laterPicker.SelectedIndexChanged += delegate
+            {
+                if (laterPicker.SelectedIndex < 0) return;
+                AppSettings.DeckLaterCount = laterPicker.SelectedIndex;
+                tray.ApplySettings();
+            };
+            Add(laterPicker);
+            y += 30 + RowGap;
+
             Heading("Buttons", DeckGlyph);
             var buttonHelp = new Label { Text = "Pick a button to move it, hide it, rename it or change its colors. Your own buttons are added further down.", AutoSize = false, Bounds = new Rectangle(24, y, width - 48, 40) };
             Add(buttonHelp);

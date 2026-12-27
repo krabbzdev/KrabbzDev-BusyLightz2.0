@@ -422,6 +422,9 @@ namespace Krabbz.Blynclight
                 else SetState(HotkeyStates[id]);
             };
             RegisterDeckHotkeys();
+            MeetingDeck.GetPresence = () => presence;
+            MeetingDeck.OpenSettings = ShowSettings;
+            MeetingDeck.GrantCalendar = GrantCalendarAccess;
             // Installs and updates rewrite the sign-in startup entry; put back the user's choice.
             try { AppSettings.ApplyStartup(); } catch (Exception) { }
             // An override saved by a version without the timer gets a fresh hour from now.
