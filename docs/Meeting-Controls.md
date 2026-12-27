@@ -77,3 +77,19 @@ On **Settings > Meeting Controls**:
 - **Buttons**: pick one to move it up or down, hide it, rename it, change its icon, pick its color, pick the colors for its on and off (muted) states, or turn state colors off for just that button. Reset look puts it back.
 
 Not in this version yet: Up Next and Later Today, date, time and weather in the header.
+
+## Coming from the Meeting Deck app
+
+If you used the separate Meeting Deck app, **Settings > Meeting Controls > Import my Meeting Deck settings** (it only shows when that app's settings file is on this PC) brings over your buttons, button colors and names, your own buttons and their hotkeys, changed hotkeys, theme, size, opacity, weather place, and where you left the deck. It says what it couldn't bring over. The imported deck keeps the old look: only buttons you gave a color are colored (turn **Colorful buttons** back on for the new look). You can then uninstall Meeting Deck.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| The badge says "No meeting" | Join the meeting in the desktop app (not a browser). Click into the meeting window once so the deck learns it. |
+| A button does nothing in Zoom | In Zoom, Settings > Keyboard Shortcuts, check the shortcut in the table above is still set. |
+| Zoom or Teams runs as administrator | The deck can't send keys to an administrator window. Run both the same way. |
+| A hotkey doesn't work | Another program owns it. Settings > Meeting Controls > Hotkeys names which one; pick another, for example an F13 to F24 key. F13 and F14 are skipped while a K2 key is connected and on. |
+| Buttons don't change color | The colors are read from the meeting window's own buttons. Right-click the deck > **Copy meeting info** and send it along if one never changes. |
+| Up Next says "Connect your calendar" or "Allow calendar access" | Sign in to Microsoft Teams in Settings, then allow calendar access (Settings > Meeting Alerts, or the card's button). |
+| The deck is not where you expect | **Show Now** (main window or Settings) brings it back, flashes its border and puts it on screen. The log (right-click > Open log folder) says where it opened. |
