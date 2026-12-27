@@ -22,11 +22,48 @@ namespace Krabbz.Blynclight
         static readonly string updateDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Krabbz9999 Blynclight", "updates");
 
+        // The project's repo has two known addresses: the original name, and the one it moves to when the GitHub repo is
+        // renamed. Updates are looked for at the address the build was given, then at the other one, so copies keep
+        // updating before and after the rename. Any other repo (a custom build) is used as given and never swapped.
+        public const string OldRepo = "krabbzdev/KrabbzDev-BusyLightz2.0";
+        public const string NewRepo = "krabbzdev/lightz-camera-mute";
+
+        static string resolvedFrom, resolvedTo;
+
+        // The known repo addresses to try, the given one first. Empty or unknown names come back alone.
+        public static string[] RepoCandidates(string repo)
+        {
+            if (string.Equals(repo, OldRepo, StringComparison.OrdinalIgnoreCase)) return new[] { OldRepo, NewRepo };
+            if (string.Equals(repo, NewRepo, StringComparison.OrdinalIgnoreCase)) return new[] { NewRepo, OldRepo };
+            return new[] { repo };
+        }
+
+        // The first candidate whose latest release can be read. Throws the last error if none can.
+        static string ResolveRepo(string repo)
+        {
+            if (repo == null) throw new ArgumentNullException("repo");
+            if (resolvedFrom == repo && resolvedTo != null) return resolvedTo;
+            Exception last = null;
+            foreach (string candidate in RepoCandidates(repo))
+            {
+                try
+                {
+                    Get("https://api.github.com/repos/" + candidate + "/releases/latest");
+                    resolvedFrom = repo;
+                    resolvedTo = candidate;
+                    return candidate;
+                }
+                catch (WebException ex) { last = ex; }
+            }
+            throw last;
+        }
+
         // Returns the downloaded update, or null when this build is current. Throws on network or verification errors.
         public static UpdateInfo DownloadIfNewer(string repo, Version current)
         {
             // .NET 4.x doesn't enable TLS 1.2 by default; GitHub requires it.
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            repo = ResolveRepo(repo);
 
             var release = (Dictionary<string, object>)new JavaScriptSerializer()
                 .DeserializeObject(Get("https://api.github.com/repos/" + repo + "/releases/latest"));
@@ -47,6 +84,7 @@ namespace Krabbz.Blynclight
         public static Version LatestVersion(string repo)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            repo = ResolveRepo(repo);
             var release = (Dictionary<string, object>)new JavaScriptSerializer()
                 .DeserializeObject(Get("https://api.github.com/repos/" + repo + "/releases/latest"));
             Version latest;
@@ -65,6 +103,7 @@ namespace Krabbz.Blynclight
         public static UpdateInfo DownloadAllUsersIfNewer(string repo, Version current, string dir)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            repo = ResolveRepo(repo);
             var serializer = new JavaScriptSerializer();
             var latestRelease = (Dictionary<string, object>)serializer.DeserializeObject(
                 Get("https://api.github.com/repos/" + repo + "/releases/latest"));
@@ -132,6 +171,7 @@ namespace Krabbz.Blynclight
             try
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                repo = ResolveRepo(repo);
                 var release = (Dictionary<string, object>)new JavaScriptSerializer()
                     .DeserializeObject(Get("https://api.github.com/repos/" + repo + "/releases/tags/v" + version));
                 var lines = new List<string>();

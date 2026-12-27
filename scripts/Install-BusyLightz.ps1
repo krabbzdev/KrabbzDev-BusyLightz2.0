@@ -33,7 +33,20 @@ if (-not ([Security.Principal.WindowsPrincipal]$me).IsInRole([Security.Principal
 
 try {
     # The newest version, from the latest release (the per-user one), then its all-users installer.
-    $latest = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers
+    # The project has two known addresses (before and after the GitHub repo is renamed). Try the given one, then the
+    # other; any other repo is used as given.
+    $oldRepo = 'krabbzdev/KrabbzDev-BusyLightz2.0'
+    $newRepo = 'krabbzdev/lightz-camera-mute'
+    $candidates = if ($Repo -eq $oldRepo) { @($oldRepo, $newRepo) } elseif ($Repo -eq $newRepo) { @($newRepo, $oldRepo) } else { @($Repo) }
+    $latest = $null
+    foreach ($candidate in $candidates) {
+        try {
+            $latest = Invoke-RestMethod "https://api.github.com/repos/$candidate/releases/latest" -Headers $headers
+            $Repo = $candidate
+            break
+        } catch { $lastError = $_ }
+    }
+    if (-not $latest) { throw $lastError }
     $version = [version]($latest.tag_name.TrimStart('v', 'V'))
     $release = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/tags/v$version-allusers" -Headers $headers
     $asset = $release.assets | Where-Object { $_.name -eq 'BusyLightz-Setup.msi' } | Select-Object -First 1
