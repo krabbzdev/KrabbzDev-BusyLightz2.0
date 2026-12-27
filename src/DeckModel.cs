@@ -29,6 +29,9 @@ namespace Krabbz.Blynclight
             { "space", 0x20 }, { "pageup", 0x21 }, { "pagedown", 0x22 }, { "end", 0x23 }, { "home", 0x24 },
             { "left", 0x25 }, { "up", 0x26 }, { "right", 0x27 }, { "down", 0x28 }, { "insert", 0x2D }, { "delete", 0x2E },
             { "enter", 0x0D }, { "tab", 0x09 }, { "esc", 0x1B }, { "escape", 0x1B },
+            { "pause", 0x13 }, { "scrolllock", 0x91 },
+            { "num0", 0x60 }, { "num1", 0x61 }, { "num2", 0x62 }, { "num3", 0x63 }, { "num4", 0x64 },
+            { "num5", 0x65 }, { "num6", 0x66 }, { "num7", 0x67 }, { "num8", 0x68 }, { "num9", 0x69 },
         };
 
         // "ctrl+shift+k" -> a KeyCombo. On failure returns null and says why in error.
@@ -54,6 +57,176 @@ namespace Krabbz.Blynclight
             else if (key.Length >= 2 && key[0] == 'f' && int.TryParse(key.Substring(1), out fn) && fn >= 1 && fn <= 24) code = (byte)(0x70 + fn - 1);
             else if (!Named.TryGetValue(key, out code)) { error = "Unknown key \"" + key + "\"."; return null; }
             return new KeyCombo(code, mods.ToArray());
+        }
+    }
+
+    // System-wide hotkeys for the deck's buttons (they work from any program, even with the deck hidden).
+    // Pure rules, no Windows calls: the combos, their defaults, saving and clash checks. The app registers them.
+    static class DeckHotkeys
+    {
+        public const string ShowDeck = "deck";
+        // The buttons that have a hotkey, then the show/hide hotkey.
+        public static readonly string[] Ids = { "mute", "cam", "hand", "share", "chat", "people", "thumbs", "leave", ShowDeck };
+        // Taken by the main window's Red and Green hotkeys.
+        static readonly string[] Reserved = { "alt+r", "alt+g" };
+
+        const uint ModAlt = 1, ModCtrl = 2, ModShift = 4, ModWin = 8;
+
+        // Ctrl+Alt+letter by hand, and F13 to F20 for macro pads, mouse buttons or a Stream Deck.
+        public static string[] Default(string id)
+        {
+            switch (id)
+            {
+                case "mute": return new[] { "ctrl+alt+m", "f13" };
+                case "cam": return new[] { "ctrl+alt+v", "f14" };
+                case "hand": return new[] { "ctrl+alt+h", "f15" };
+                case "share": return new[] { "ctrl+alt+s", "f16" };
+                case "chat": return new[] { "ctrl+alt+c", "f17" };
+                case "people": return new[] { "ctrl+alt+p", "f18" };
+                case "thumbs": return new[] { "ctrl+alt+t", "f19" };
+                case "leave": return new[] { "ctrl+alt+l", "f20" };
+                case ShowDeck: return new[] { "ctrl+alt+d" };
+                default: return new string[0];
+            }
+        }
+
+        public static string Label(string id)
+        {
+            switch (id)
+            {
+                case "mute": return "Mute";
+                case "cam": return "Camera";
+                case "hand": return "Hand";
+                case "share": return "Share";
+                case "chat": return "Chat";
+                case "people": return "People";
+                case "thumbs": return "Thumbs Up";
+                case "leave": return "Leave";
+                case ShowDeck: return "Show or hide the deck";
+                default: return id;
+            }
+        }
+
+        public static Dictionary<string, string[]> Defaults()
+        {
+            var all = new Dictionary<string, string[]>();
+            foreach (string id in Ids) all[id] = Default(id);
+            return all;
+        }
+
+        // "Ctrl+Alt+M, F13" -> { "ctrl+alt+m", "f13" }. null (and error says why) if any entry is not usable.
+        // Empty text is allowed and means no hotkey.
+        public static string[] ParseList(string text, out string error)
+        {
+            error = null;
+            var result = new List<string>();
+            if (text == null) return result.ToArray();
+            foreach (string raw in text.Replace(';', ',').Split(','))
+            {
+                string combo = raw.Replace(" ", "").ToLowerInvariant();
+                if (combo.Length == 0) continue;
+                uint flags, vk;
+                if (!ToRegister(combo, out flags, out vk, out error)) return null;
+                if (!result.Contains(combo)) result.Add(combo);
+            }
+            return result.ToArray();
+        }
+
+        // A combo as RegisterHotKey wants it: modifier flags (without MOD_NOREPEAT) and the virtual key.
+        // A key alone is only allowed for F13 to F24, Pause and Scroll Lock, so a normal key can never be hijacked.
+        public static bool ToRegister(string combo, out uint flags, out uint vk, out string error)
+        {
+            flags = 0; vk = 0;
+            var parsed = KeyParser.Parse(combo, out error);
+            if (parsed == null) return false;
+            foreach (byte m in parsed.Modifiers)
+            {
+                if (m == 0x12) flags |= ModAlt;
+                else if (m == 0x11) flags |= ModCtrl;
+                else if (m == 0x10) flags |= ModShift;
+                else if (m == 0x5B) flags |= ModWin;
+            }
+            vk = parsed.Key;
+            if (flags == 0 && !(vk >= 0x7C && vk <= 0x87) && vk != 0x13 && vk != 0x91)
+            {
+                error = "\"" + Pretty(combo) + "\" needs Ctrl, Alt, Shift or Win with it. Only F13 to F24, Pause and Scroll Lock work alone.";
+                return false;
+            }
+            for (int i = 0; i < Reserved.Length; i++)
+                if (combo == Reserved[i]) { error = Pretty(combo) + " is already used for the Red and Green lights."; return false; }
+            return true;
+        }
+
+        // "ctrl+alt+m" -> "Ctrl+Alt+M", "f13" -> "F13".
+        public static string Pretty(string combo)
+        {
+            var parts = combo.Split('+');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string p = parts[i];
+                if (p.Length == 0) continue;
+                bool fkey = p.Length >= 2 && p[0] == 'f' && char.IsDigit(p[1]);
+                parts[i] = p.Length == 1 || fkey ? p.ToUpperInvariant() : char.ToUpperInvariant(p[0]) + p.Substring(1);
+            }
+            return string.Join("+", parts);
+        }
+
+        public static string PrettyList(string[] combos)
+        {
+            var shown = new string[combos.Length];
+            for (int i = 0; i < combos.Length; i++) shown[i] = Pretty(combos[i]);
+            return string.Join(", ", shown);
+        }
+
+        // Saved text is "id=combo,combo;id=combo". A missing or unreadable entry falls back to the default.
+        public static Dictionary<string, string[]> Load(string saved)
+        {
+            var all = Defaults();
+            if (string.IsNullOrEmpty(saved)) return all;
+            foreach (string entry in saved.Split(';'))
+            {
+                int eq = entry.IndexOf('=');
+                if (eq <= 0) continue;
+                string id = entry.Substring(0, eq).Trim();
+                if (!all.ContainsKey(id)) continue;
+                string error;
+                var combos = ParseList(entry.Substring(eq + 1), out error);
+                if (combos != null) all[id] = combos;
+            }
+            return all;
+        }
+
+        // Only what differs from the defaults is written, so later changes to the defaults still reach everyone else.
+        public static string Save(Dictionary<string, string[]> all)
+        {
+            var parts = new List<string>();
+            foreach (string id in Ids)
+            {
+                string[] now;
+                if (!all.TryGetValue(id, out now)) continue;
+                if (string.Join(",", now) == string.Join(",", Default(id))) continue;
+                parts.Add(id + "=" + string.Join(",", now));
+            }
+            return string.Join(";", parts.ToArray());
+        }
+
+        // The first combo used by two different buttons, as a message, or null if there is none.
+        public static string Clash(Dictionary<string, string[]> all)
+        {
+            var owner = new Dictionary<string, string>();
+            foreach (string id in Ids)
+            {
+                string[] combos;
+                if (!all.TryGetValue(id, out combos)) continue;
+                foreach (string c in combos)
+                {
+                    string other;
+                    if (owner.TryGetValue(c, out other) && other != id)
+                        return Pretty(c) + " is set for both " + Label(other) + " and " + Label(id) + ".";
+                    owner[c] = id;
+                }
+            }
+            return null;
         }
     }
 

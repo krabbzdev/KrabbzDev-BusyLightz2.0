@@ -48,4 +48,24 @@ The **Meeting Controls** page in Settings has everything for the deck in one pla
 
 The deck remembers where you drag it.
 
-Not in this version: a system-wide hotkey for each button (the app's own Alt+R and Alt+G still work), reordering buttons, per-button colors and size presets.
+## Hotkeys
+
+Every button has a system-wide hotkey. They work from any program, even when the deck is hidden, as long as Meeting controls isn't Off.
+
+| Button | Hotkey | Macro key |
+|---|---|---|
+| Mute | Ctrl+Alt+M | F13 |
+| Camera | Ctrl+Alt+V | F14 |
+| Hand | Ctrl+Alt+H | F15 |
+| Share | Ctrl+Alt+S | F16 |
+| Chat | Ctrl+Alt+C | F17 |
+| People | Ctrl+Alt+P | F18 |
+| Thumbs Up | Ctrl+Alt+T | F19 |
+| Leave (press twice within 3 seconds) | Ctrl+Alt+L | F20 |
+| Show or hide the deck | Ctrl+Alt+D | none |
+
+Change them on **Settings > Meeting Controls > Hotkeys**. Separate several with commas. Letters, digits, F1 to F24, Num0 to Num9, Pause, Scroll Lock, Insert, Home, End, Page Up, Page Down and the arrow keys work, with Ctrl, Alt, Shift or Win. A key on its own must be F13 to F24, Pause or Scroll Lock, so a normal key is never taken away. Alt+R and Alt+G stay with the Red and Green lights.
+
+If another program already owns a hotkey, the app tells you and the page shows which one. If a K2 key is connected and on, it keeps F13 and F14, so those two are skipped.
+
+Not in this version yet: reordering buttons, per-button colors, size presets.

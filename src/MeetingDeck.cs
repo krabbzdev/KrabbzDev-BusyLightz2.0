@@ -274,7 +274,8 @@ namespace Krabbz.Blynclight
         int sending;                  // 1 while a button press is in flight
         int polling;                  // 1 while a status check is in flight
         bool uiaProblemLogged;
-        IntPtr lastMeeting = IntPtr.Zero;
+        // The meeting window the deck last used, shared with the hotkeys so both aim at the same meeting.
+        IntPtr lastMeeting { get { return MeetingDeck.LastMeeting; } set { MeetingDeck.LastMeeting = value; } }
 
         public MeetingDeckForm()
         {
@@ -728,10 +729,65 @@ namespace Krabbz.Blynclight
         }
     }
 
+    // Runs a built-in button from its system-wide hotkey, with the deck open or not. Leave needs a second press
+    // within three seconds, like its tile.
+    static class DeckHotkeyRunner
+    {
+        const int ConfirmMs = 3000;
+        static string armedId;
+        static int armedAt;
+        static int sending;
+
+        // report gets a short message for the user (on the UI thread): what went wrong, or "press again".
+        public static void Trigger(string id, Control ui, Action<string> report)
+        {
+            var action = DeckAction.ById(id);
+            if (action == null) return;
+            if (action.Confirm)
+            {
+                int now = Environment.TickCount;
+                if (armedId != id || now - armedAt > ConfirmMs)
+                {
+                    armedId = id;
+                    armedAt = now;
+                    report("Press the " + action.Label + " hotkey again to confirm.");
+                    return;
+                }
+                armedId = null;
+            }
+            if (Interlocked.CompareExchange(ref sending, 1, 0) != 0) return;
+            IntPtr foreground = DeckNative.GetForegroundWindow();
+            var windows = DeckNative.VisibleWindows();
+            IntPtr last = MeetingDeck.LastMeeting;
+            var item = new DeckItem { Action = action };
+            Program.Background("Meeting controls hotkey", delegate
+            {
+                string problem = null;
+                IntPtr used = IntPtr.Zero;
+                try { problem = DeckRunner.Run(item, foreground, windows, last, IntPtr.Zero, out used); }
+                catch (Exception ex) { Program.LogError("Meeting controls hotkey", ex); problem = "Something went wrong. See the log."; }
+                finally { Interlocked.Exchange(ref sending, 0); }
+                try
+                {
+                    ui.BeginInvoke((Action)delegate
+                    {
+                        if (used != IntPtr.Zero) MeetingDeck.LastMeeting = used;
+                        if (problem != null) report(problem);
+                    });
+                }
+                catch (InvalidOperationException) { }   // shutting down
+            });
+        }
+    }
+
+
     // Opens and closes the one deck window. Call from the UI thread.
     static class MeetingDeck
     {
         static MeetingDeckForm form;
+
+        // The meeting window a button or hotkey last worked on. Written on the UI thread only.
+        public static IntPtr LastMeeting = IntPtr.Zero;
 
         public static bool IsOpen { get { return form != null && !form.IsDisposed && form.Visible; } }
 

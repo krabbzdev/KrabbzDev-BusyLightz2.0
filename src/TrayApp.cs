@@ -416,7 +416,12 @@ namespace Krabbz.Blynclight
             callFlashTimer.Tick += delegate { callFlashSecond = !callFlashSecond; UpdateDisplay(); };
 
             if (AppSettings.HotkeysEnabled) RegisterHotkeys();
-            messages.HotkeyPressed += id => SetState(HotkeyStates[id]);
+            messages.HotkeyPressed += id =>
+            {
+                if (id >= DeckHotkeyBase) DeckHotkeyPressed(id - DeckHotkeyBase);
+                else SetState(HotkeyStates[id]);
+            };
+            RegisterDeckHotkeys();
             // Installs and updates rewrite the sign-in startup entry; put back the user's choice.
             try { AppSettings.ApplyStartup(); } catch (Exception) { }
             // An override saved by a version without the timer gets a fresh hour from now.
@@ -972,6 +977,7 @@ namespace Krabbz.Blynclight
             Refresh();
             for (int id = 0; id < HotkeyStates.Length; id++) UnregisterHotKey(messages.Handle, id);
             if (AppSettings.HotkeysEnabled) RegisterHotkeys();
+            RegisterDeckHotkeys();
         }
 
         // Reopens the main and Settings windows in the current Light/Dark colors, where they were. Runs after the
@@ -1069,6 +1075,72 @@ namespace Krabbz.Blynclight
                 string name = (string)pair.Value.Tag;
                 pair.Value.Text = LightController.OverridesTeams(pair.Key) ? tag + " " + name : name;
             }
+        }
+
+        // ---- Meeting controls hotkeys. Ids from DeckHotkeyBase up; the list maps each id to its button. ----
+        const int DeckHotkeyBase = 100;
+        readonly List<string> deckHotkeyButtons = new List<string>();
+        string lastDeckHotkeyProblem = "";
+        // What couldn't be registered, in words, for the Settings page. Empty when all is fine.
+        public static string DeckHotkeyProblems = "";
+
+        void UnregisterDeckHotkeys()
+        {
+            for (int i = 0; i < deckHotkeyButtons.Count; i++) UnregisterHotKey(messages.Handle, DeckHotkeyBase + i);
+            deckHotkeyButtons.Clear();
+        }
+
+        // Registers every deck hotkey (none while Meeting controls is Off), and says which ones another program already owns.
+        void RegisterDeckHotkeys()
+        {
+            Program.Guard("Meeting controls hotkeys", delegate
+            {
+                UnregisterDeckHotkeys();
+                var problems = new List<string>();
+                if (AppSettings.MeetingControls != MeetingControlsMode.Off)
+                {
+                    bool k2 = K2Connected && !AppSettings.K2Disabled;
+                    var all = DeckHotkeys.Load(AppSettings.DeckHotkeysSaved);
+                    foreach (string button in DeckHotkeys.Ids)
+                    {
+                        foreach (string combo in all[button])
+                        {
+                            // The K2 key sends F13 and F14 and uses them itself.
+                            if (k2 && (combo == "f13" || combo == "f14"))
+                            {
+                                problems.Add(DeckHotkeys.Pretty(combo) + " (" + DeckHotkeys.Label(button) + ") is used by your K2 key");
+                                continue;
+                            }
+                            uint flags, vk;
+                            string error;
+                            if (!DeckHotkeys.ToRegister(combo, out flags, out vk, out error)) { problems.Add(error); continue; }
+                            int id = DeckHotkeyBase + deckHotkeyButtons.Count;
+                            if (RegisterHotKey(messages.Handle, id, flags | MOD_NOREPEAT, vk)) deckHotkeyButtons.Add(button);
+                            else problems.Add(DeckHotkeys.Pretty(combo) + " (" + DeckHotkeys.Label(button) + ") is already used by another program");
+                        }
+                    }
+                }
+                DeckHotkeyProblems = string.Join("; ", problems.ToArray());
+                if (DeckHotkeyProblems != lastDeckHotkeyProblem && DeckHotkeyProblems.Length > 0)
+                    ShowBalloon("Meeting controls hotkey problem: " + DeckHotkeyProblems + ". Change it in Settings > Meeting Controls.", ToolTipIcon.Warning);
+                lastDeckHotkeyProblem = DeckHotkeyProblems;
+            });
+        }
+
+        void DeckHotkeyPressed(int index)
+        {
+            if (index < 0 || index >= deckHotkeyButtons.Count) return;
+            string button = deckHotkeyButtons[index];
+            Program.Guard("Meeting controls hotkeys", delegate
+            {
+                if (button == DeckHotkeys.ShowDeck)
+                {
+                    if (MeetingDeck.IsOpen) MeetingDeck.CloseDeck();
+                    else OpenMeetingDeck(true);
+                    return;
+                }
+                DeckHotkeyRunner.Trigger(button, messages, text => ShowBalloon(text, ToolTipIcon.Info));
+            });
         }
 
         void RegisterHotkeys()
@@ -1837,6 +1909,7 @@ namespace Krabbz.Blynclight
             exiting = true;
             Program.ForceCloseAfter(10000, "exit");
             for (int id = 0; id < HotkeyStates.Length; id++) UnregisterHotKey(messages.Handle, id);
+            UnregisterDeckHotkeys();
             calls.Dispose();
             muteButton.Dispose(); // Turns its ring off.
             deviceCheck.Dispose();

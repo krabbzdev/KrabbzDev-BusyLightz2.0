@@ -135,6 +135,53 @@ static class DeckModelTests
         Check("Chat never changes colour", !DeckLook.TryGet("chat", new MeetingState { Muted = true }, out fill, out label));
     }
 
+    static void Hotkeys()
+    {
+        string error;
+        uint flags, vk;
+        Check("Ctrl+Alt+M registers as 3, M", DeckHotkeys.ToRegister("ctrl+alt+m", out flags, out vk, out error) && flags == 3 && vk == (uint)'M');
+        Check("F13 alone is allowed", DeckHotkeys.ToRegister("f13", out flags, out vk, out error) && flags == 0 && vk == 0x7C);
+        Check("F24 alone is allowed", DeckHotkeys.ToRegister("f24", out flags, out vk, out error) && vk == 0x87);
+        Check("F5 alone is refused", !DeckHotkeys.ToRegister("f5", out flags, out vk, out error) && error != null);
+        Check("A alone is refused", !DeckHotkeys.ToRegister("a", out flags, out vk, out error));
+        Check("Pause alone is allowed", DeckHotkeys.ToRegister("pause", out flags, out vk, out error) && vk == 0x13);
+        Check("Num5 with Ctrl+Shift", DeckHotkeys.ToRegister("ctrl+shift+num5", out flags, out vk, out error) && flags == 6 && vk == 0x65);
+        Check("Win flag is 8", DeckHotkeys.ToRegister("win+m", out flags, out vk, out error) && flags == 8);
+        Check("Alt+R is kept for Red", !DeckHotkeys.ToRegister("alt+r", out flags, out vk, out error) && error.Contains("Red"));
+        Check("Alt+G is kept for Green", !DeckHotkeys.ToRegister("alt+g", out flags, out vk, out error));
+        var list = DeckHotkeys.ParseList(" Ctrl+Alt+M , F13 ,ctrl+alt+m", out error);
+        Check("List is trimmed, lower-cased and de-duplicated", list != null && list.Length == 2 && list[0] == "ctrl+alt+m" && list[1] == "f13");
+        Check("Empty list means no hotkey", DeckHotkeys.ParseList("", out error).Length == 0 && error == null);
+        Check("A bad entry fails the whole list", DeckHotkeys.ParseList("ctrl+alt+m, banana", out error) == null && error != null);
+        Check("Pretty", DeckHotkeys.Pretty("ctrl+alt+m") == "Ctrl+Alt+M" && DeckHotkeys.Pretty("f13") == "F13" && DeckHotkeys.Pretty("ctrl+pageup") == "Ctrl+Pageup");
+        Check("Pretty list", DeckHotkeys.PrettyList(new[] { "ctrl+alt+m", "f13" }) == "Ctrl+Alt+M, F13");
+
+        var all = DeckHotkeys.Defaults();
+        Check("Nine hotkeys by default", all.Count == 9 && DeckHotkeys.Ids.Length == 9);
+        Check("Defaults have no clash", DeckHotkeys.Clash(all) == null);
+        bool allValid = true;
+        foreach (string id in DeckHotkeys.Ids)
+            foreach (string c in DeckHotkeys.Default(id))
+                if (!DeckHotkeys.ToRegister(c, out flags, out vk, out error)) allValid = false;
+        Check("Every default is a usable hotkey", allValid);
+        Check("Leave defaults to Ctrl+Alt+L and F20", DeckHotkeys.PrettyList(DeckHotkeys.Default("leave")) == "Ctrl+Alt+L, F20");
+        Check("Nothing saved means defaults", DeckHotkeys.Save(all) == "" && DeckHotkeys.Load("").Count == 9);
+
+        all["mute"] = new[] { "ctrl+alt+x" };
+        all["cam"] = new string[0];
+        string saved = DeckHotkeys.Save(all);
+        Check("Only changes are saved", saved == "mute=ctrl+alt+x;cam=");
+        var back = DeckHotkeys.Load(saved);
+        Check("Saved hotkeys load back", back["mute"].Length == 1 && back["mute"][0] == "ctrl+alt+x" && back["cam"].Length == 0 && back["hand"].Length == 2);
+        var junk = DeckHotkeys.Load("mute=banana;nope=f13;;=x;share=ctrl+alt+z");
+        Check("Junk falls back to defaults", junk["mute"].Length == 2 && !junk.ContainsKey("nope") && junk["share"][0] == "ctrl+alt+z");
+        all["cam"] = new[] { "f13" };
+        all["mute"] = new[] { "f13" };
+        string clash = DeckHotkeys.Clash(all);
+        Check("A shared combo is reported by name", clash != null && clash.Contains("Mute") && clash.Contains("Camera") && clash.Contains("F13"));
+        Check("Show deck label", DeckHotkeys.Label("deck") == "Show or hide the deck");
+    }
+
     static int Main()
     {
         Keys();
@@ -143,6 +190,7 @@ static class DeckModelTests
         Custom();
         Themes();
         Looks();
+        Hotkeys();
         Console.WriteLine(failures == 0 ? "All passed." : failures + " failed.");
         return failures == 0 ? 0 : 1;
     }

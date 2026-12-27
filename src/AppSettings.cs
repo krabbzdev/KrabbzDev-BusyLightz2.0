@@ -127,6 +127,12 @@ namespace Krabbz.Blynclight
             get { return GetString("DeckHidden") ?? ""; }
             set { SetString("DeckHidden", value); }
         }
+        // Hotkeys the user changed (see DeckHotkeys.Save). Empty means all defaults.
+        public static string DeckHotkeysSaved
+        {
+            get { return GetString("DeckHotkeys") ?? ""; }
+            set { SetString("DeckHotkeys", value); }
+        }
         // The buttons the user added to the deck (see CustomButton.Serialize).
         internal static List<CustomButton> DeckCustomButtons
         {

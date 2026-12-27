@@ -193,6 +193,73 @@ namespace Krabbz.Blynclight
                 Box(action.Label, !hiddenNow.Contains(buttonId), v => SetDeckButtonShown(buttonId, v));
             }
 
+            Heading("Hotkeys", DeckGlyph);
+            var hotkeyHelp = new Label { Text = "Work from any program, even with the deck hidden. Separate several with commas. F13 to F24 suit a macro pad or mouse button.", AutoSize = false, Bounds = new Rectangle(24, y, width - 48, 40) };
+            Add(hotkeyHelp);
+            y += 44;
+            var hotkeyBoxes = new Dictionary<string, TextBox>();
+            var hotkeyStatus = new Label { AutoSize = false, Bounds = new Rectangle(24, 0, width - 48, 40) };
+            Action showHotkeyStatus = delegate
+            {
+                string problems = TrayContext.DeckHotkeyProblems;
+                hotkeyStatus.ForeColor = problems.Length > 0 ? Color.FromArgb(198, 40, 40) : hotkeyStatus.ForeColor;
+                hotkeyStatus.Text = problems.Length > 0 ? "\u26A0 " + problems : "";
+            };
+            Action<string> saveHotkey = null;
+            saveHotkey = delegate(string buttonId)
+            {
+                TextBox box = hotkeyBoxes[buttonId];
+                string error;
+                var combos = DeckHotkeys.ParseList(box.Text, out error);
+                var all = DeckHotkeys.Load(AppSettings.DeckHotkeysSaved);
+                if (combos != null)
+                {
+                    all[buttonId] = combos;
+                    error = DeckHotkeys.Clash(all);
+                }
+                if (combos == null || error != null)
+                {
+                    hotkeyStatus.ForeColor = Color.FromArgb(198, 40, 40);
+                    hotkeyStatus.Text = "\u26A0 " + error;
+                    return;
+                }
+                AppSettings.DeckHotkeysSaved = DeckHotkeys.Save(all);
+                box.Text = DeckHotkeys.PrettyList(combos);
+                tray.ApplySettings();
+                showHotkeyStatus();
+            };
+            foreach (string hotkeyId in DeckHotkeys.Ids)
+            {
+                string buttonId = hotkeyId;
+                Add(new Label { Text = DeckHotkeys.Label(buttonId), AutoSize = true, Location = new Point(24, y + 5) });
+                var box = new TextBox { Bounds = new Rectangle(250, y, 230, 28), Text = DeckHotkeys.PrettyList(DeckHotkeys.Load(AppSettings.DeckHotkeysSaved)[buttonId]) };
+                box.Leave += delegate { saveHotkey(buttonId); };
+                box.KeyDown += delegate(object sender, KeyEventArgs e)
+                {
+                    if (e.KeyCode != Keys.Enter) return;
+                    e.SuppressKeyPress = true;
+                    saveHotkey(buttonId);
+                };
+                hotkeyBoxes[buttonId] = box;
+                Add(box);
+                y += 34;
+            }
+            hotkeyStatus.Top = y;
+            Add(hotkeyStatus);
+            showHotkeyStatus();
+            y += 44;
+            var resetHotkeys = new ModernButton { Text = "Reset hotkeys", Bounds = new Rectangle(24, y, 140, 32) };
+            resetHotkeys.Click += delegate
+            {
+                AppSettings.DeckHotkeysSaved = "";
+                foreach (string hotkeyId in DeckHotkeys.Ids)
+                    hotkeyBoxes[hotkeyId].Text = DeckHotkeys.PrettyList(DeckHotkeys.Default(hotkeyId));
+                tray.ApplySettings();
+                showHotkeyStatus();
+            };
+            Add(resetHotkeys);
+            y += 32 + RowGap;
+
             Heading("Your own buttons", DeckGlyph);
             var customHelp = new Label { Text = "Open an app, file, folder or website, or send keys. Up to " + CustomButton.Max + ".", AutoSize = false, Bounds = new Rectangle(24, y, width - 48, 22) };
             Add(customHelp);
