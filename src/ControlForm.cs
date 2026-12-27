@@ -1023,14 +1023,16 @@ namespace Krabbz.Blynclight
             }
 
             // Pop out: the lower left of the status area, only while the mic is on (see RefreshDisplay).
+            // It is a child of the status control, so its rounded corners show that control's colour behind them.
             var popOutSize = new Size(98, 28);
-            if (ring != null) popOut.Bounds = new Rectangle(Pad, ring.Bottom - popOutSize.Height - 14, popOutSize.Width, popOutSize.Height);
-            else if (block != null) popOut.Bounds = new Rectangle(Pad, block.Bottom - popOutSize.Height - 10, popOutSize.Width, popOutSize.Height);
-            else popOut.Bounds = new Rectangle(status.Left + 10, status.Bottom - popOutSize.Height - 6, popOutSize.Width, popOutSize.Height);
+            Control popOutParent = ring != null ? (Control)ring : block != null ? (Control)block : status;
+            int popOutX = ring != null || block != null ? Pad : 10;
+            int popOutBottomGap = ring != null ? 14 : block != null ? 10 : 6;
+            popOut.Bounds = new Rectangle(popOutX, popOutParent.Height - popOutSize.Height - popOutBottomGap, popOutSize.Width, popOutSize.Height);
             popOut.Click += delegate { tray.PopOutMeetingControls(); };
             deviceHint.SetToolTip(popOut, "Pop out meeting controls");
             popOut.Visible = false;
-            Controls.Add(popOut);
+            popOutParent.Controls.Add(popOut);
             popOut.BringToFront();
 
             // Every device BusyLightz works with, greyed out when it isn't plugged in.
@@ -1063,11 +1065,11 @@ namespace Krabbz.Blynclight
             deviceHint.SetToolTip(deckRow, "Meeting controls: a small deck of Zoom and Teams buttons. Off: none. Manual: Pop out shows while your mic is on. Auto: it opens by itself while your mic is on.");
             Controls.Add(deckRow);
             // Show Now: opens the deck right away, whatever the setting and whether or not the mic is on.
-            showNow.Bounds = new Rectangle(Pad + width - 8 - 84, deckRow.Top + 7, 84, 28);
+            // A child of the row, not of the window, so the pill's rounded corners show the row behind them.
+            showNow.Bounds = new Rectangle(width - 8 - 84, 7, 84, 28);
             showNow.Click += delegate { tray.ShowMeetingControlsNow(); };
             deviceHint.SetToolTip(showNow, "Show the meeting controls deck now, even if your mic is off");
-            Controls.Add(showNow);
-            showNow.BringToFront();
+            deckRow.Controls.Add(showNow);
             y = deckRow.Bottom + 10;
 
             // The four modes.
