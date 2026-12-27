@@ -268,7 +268,7 @@ namespace Krabbz.Blynclight
 
         public MeetingControlsMode Mode = MeetingControlsMode.Manual;
         public string OverrideText;          // e.g. "14:52 left"; null when no override is on
-        public string BackLink;              // shown on the right during an override
+        public string BackLink;              // under the countdown during an override
         public event Action<MeetingControlsMode> ModePicked;
         public event Action BackClicked;
         int hover = -1;
@@ -294,8 +294,10 @@ namespace Krabbz.Blynclight
             bool over = OverrideText != null;
             Color back = over ? Theme.TeamsTint : Theme.Card;
             Theme.FillRounded(g, new Rectangle(0, 0, Width - 1, Height - 1), 10, back, over ? Theme.TeamsTint : Theme.Border);
+            // During an override the label slot holds two lines: the countdown, and the way back to Teams under it.
+            var labelArea = over ? new Rectangle(12, 4, PillX - 16, 18) : new Rectangle(12, 0, PillX - 16, Height);
             TextRenderer.DrawText(g, over ? "\u23F1  " + OverrideText : "Meeting controls", Theme.SmallStrong,
-                new Rectangle(12, 0, PillX - 16, Height), over ? Theme.TeamsText : Theme.Text,
+                labelArea, over ? Theme.TeamsText : Theme.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
             var pill = Pill;
@@ -312,10 +314,10 @@ namespace Krabbz.Blynclight
 
             linkBounds = Rectangle.Empty;
             if (!over || BackLink == null) return;
-            using (var underline = new Font(Theme.SmallStrong, FontStyle.Underline))
+            using (var underline = new Font(Theme.Small, FontStyle.Underline))
             {
                 var size = TextRenderer.MeasureText(g, BackLink, underline, Size.Empty, TextFormatFlags.NoPadding);
-                linkBounds = new Rectangle(Width - size.Width - 14, 0, size.Width + 4, Height);
+                linkBounds = new Rectangle(12, 22, Math.Min(size.Width + 4, PillX - 16), 16);
                 TextRenderer.DrawText(g, BackLink, underline, linkBounds, linkHover ? Theme.Teams : Theme.TeamsText,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
             }
@@ -373,19 +375,20 @@ namespace Krabbz.Blynclight
         protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
     }
 
-    // "Pop out" in the lower left of the status area, while the mic is on: opens the meeting controls deck. It has its own
-    // solid fill so it reads on every status colour.
-    class PopOutButton : PaintedControl
+    // A small pill button with its own solid fill, so it reads on every status colour: "Pop out" in the lower left of the
+    // status area and "Show Now" beside the Meeting controls switch.
+    class ActionPill : PaintedControl
     {
-        public const string FullName = "Pop out meeting controls";
+        readonly string caption;
         bool hover;
 
-        public PopOutButton()
+        public ActionPill(string caption, string accessibleName)
         {
+            this.caption = caption;
             SetStyle(ControlStyles.Selectable, true);
             TabStop = true;
             Cursor = Cursors.Hand;
-            AccessibleName = FullName;
+            AccessibleName = accessibleName;
             AccessibleRole = AccessibleRole.PushButton;
         }
 
@@ -395,7 +398,7 @@ namespace Krabbz.Blynclight
             var g = e.Graphics;
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
             Theme.FillRounded(g, r, Height / 2, hover ? Theme.TeamsTint : Theme.Card, Focused && ShowFocusCues ? Theme.Teams : Theme.Border);
-            TextRenderer.DrawText(g, "Pop out  \u2197", Theme.SmallStrong, r, Theme.TeamsText,
+            TextRenderer.DrawText(g, caption, Theme.SmallStrong, r, Theme.TeamsText,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
 
@@ -964,7 +967,8 @@ namespace Krabbz.Blynclight
 
         readonly TrayContext tray;
         readonly MeetingRow deckRow = new MeetingRow();
-        readonly PopOutButton popOut = new PopOutButton();
+        readonly ActionPill popOut = new ActionPill("Pop out  \u2197", "Pop out meeting controls");
+        readonly ActionPill showNow = new ActionPill("Show Now", "Show meeting controls now");
         readonly ModernButton partyButton = new ModernButton { Text = "Party Mode", Rainbow = true, Glyph = "" };
         // Only the parts the chosen style uses are created; the rest stay null.
         StatusCard status;
@@ -1024,7 +1028,7 @@ namespace Krabbz.Blynclight
             else if (block != null) popOut.Bounds = new Rectangle(Pad, block.Bottom - popOutSize.Height - 10, popOutSize.Width, popOutSize.Height);
             else popOut.Bounds = new Rectangle(status.Left + 10, status.Bottom - popOutSize.Height - 6, popOutSize.Width, popOutSize.Height);
             popOut.Click += delegate { tray.PopOutMeetingControls(); };
-            deviceHint.SetToolTip(popOut, PopOutButton.FullName);
+            deviceHint.SetToolTip(popOut, "Pop out meeting controls");
             popOut.Visible = false;
             Controls.Add(popOut);
             popOut.BringToFront();
@@ -1058,6 +1062,12 @@ namespace Krabbz.Blynclight
             deckRow.BackClicked += delegate { if (tray.OverrideOn) tray.SetState(LightState.FollowTeams); };
             deviceHint.SetToolTip(deckRow, "Meeting controls: a small deck of Zoom and Teams buttons. Off: none. Manual: Pop out shows while your mic is on. Auto: it opens by itself while your mic is on.");
             Controls.Add(deckRow);
+            // Show Now: opens the deck right away, whatever the setting and whether or not the mic is on.
+            showNow.Bounds = new Rectangle(Pad + width - 8 - 84, deckRow.Top + 7, 84, 28);
+            showNow.Click += delegate { tray.ShowMeetingControlsNow(); };
+            deviceHint.SetToolTip(showNow, "Show the meeting controls deck now, even if your mic is off");
+            Controls.Add(showNow);
+            showNow.BringToFront();
             y = deckRow.Bottom + 10;
 
             // The four modes.

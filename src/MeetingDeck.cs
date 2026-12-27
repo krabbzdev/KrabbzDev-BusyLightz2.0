@@ -381,12 +381,23 @@ namespace Krabbz.Blynclight
         {
             var saved = AppSettings.DeckPosition;
             if (saved.HasValue && OnAScreen(saved.Value)) Location = saved.Value;
-            else
-            {
-                var area = Screen.PrimaryScreen.WorkingArea;
-                Location = new Point(area.Right - Width - 20, area.Bottom - Height - 20);
-            }
+            else ShowAtCorner();
             Show();
+        }
+
+        // Shows the deck if hidden, puts it back on a screen if it's off every screen, and raises it above other windows.
+        public void ShowAndRaise()
+        {
+            if (!Visible) ShowAtSavedPosition();
+            else if (!OnAScreen(Location)) ShowAtCorner();
+            TopMost = false;
+            TopMost = true;
+        }
+
+        void ShowAtCorner()
+        {
+            var area = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(area.Right - Width - 20, area.Bottom - Height - 20);
         }
 
         bool OnAScreen(Point p)
@@ -689,6 +700,13 @@ namespace Krabbz.Blynclight
         public static void Reload()
         {
             if (IsOpen) form.Rebuild();
+        }
+
+        // Show Now: opens the deck, or if it is already open brings it back into view (even from off screen).
+        public static void ShowNow()
+        {
+            if (form == null || form.IsDisposed) form = new MeetingDeckForm();
+            form.ShowAndRaise();
         }
 
         public static void CloseDeck()

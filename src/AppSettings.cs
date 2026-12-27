@@ -109,10 +109,10 @@ namespace Krabbz.Blynclight
             set { SetInt("CallFlashMs", value); }
         }
         // Meeting controls (the pop-out Zoom and Teams button deck): 0 Off, 1 Manual (a button shows while the mic is on),
-        // 2 Auto (opens when the mic turns on, closes when it turns off). Manual unless changed.
+        // 2 Auto (opens when the mic turns on, closes when it turns off). Auto unless changed.
         public static MeetingControlsMode MeetingControls
         {
-            get { return (MeetingControlsMode)Ranged("MeetingControls", 0, 2, (int)MeetingControlsMode.Manual); }
+            get { return (MeetingControlsMode)Ranged("MeetingControls", 0, 2, (int)MeetingControlsMode.Auto); }
             set { SetInt("MeetingControls", (int)value); }
         }
         // The deck's colours: a name from DeckThemes.Names (Match BusyLightz unless changed).

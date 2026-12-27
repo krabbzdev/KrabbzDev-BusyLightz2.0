@@ -142,7 +142,7 @@ namespace Krabbz.Blynclight
             // Meeting controls: Off, Manual or Auto.
             var deckLabel = new Label { Text = "Meeting controls (Zoom and Teams buttons)", AutoSize = true, Location = new Point(24, y + 4) };
             Add(deckLabel);
-            Info(deckLabel, "A small always-on-top deck with Mute, Camera, Hand, Share and Leave for your Zoom or Teams meeting. It never takes the keyboard from what you're doing. Off: not offered. Manual: a Pop out meeting controls button shows in the main window while your mic is on. Auto: the deck opens when your mic turns on and closes when it turns off.");
+            Info(deckLabel, "A small always-on-top deck with Mute, Camera, Hand, Share and Leave for your Zoom or Teams meeting. It never takes the keyboard from what you're doing. Auto (the default): the deck opens when your mic turns on and closes when the call ends. Manual: a Pop out button shows in the main window while your mic is on. Off: not offered. Show Now in the main window opens it any time.");
             var deckMode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(350, y, 130, 30) };
             deckMode.Items.AddRange(new object[] { "Off", "Manual", "Auto" });
             deckMode.SelectedIndex = (int)AppSettings.MeetingControls;

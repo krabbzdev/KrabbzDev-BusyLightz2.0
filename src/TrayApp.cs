@@ -904,7 +904,7 @@ namespace Krabbz.Blynclight
             light.SetOverride(shown != null ? CallState : null);
             if (shown == null && wasOverriding && light.State == LightState.FollowTeams) HandBackToTeams();
             Refresh();
-            UpdateMeetingDeck();
+            UpdateMeetingDeck(true);
         }
 
         // True while the mic is in use and Meeting controls isn't Off: the main window then offers Pop out.
@@ -916,8 +916,15 @@ namespace Krabbz.Blynclight
             Program.Guard("Meeting controls", MeetingDeck.Open);
         }
 
-        // Off closes the deck; Auto opens it while the mic is on and closes it when it turns off; Manual leaves it alone.
-        void UpdateMeetingDeck()
+        // Opens the deck right away (the Show Now button), whatever the setting and whether or not the mic is on.
+        public void ShowMeetingControlsNow()
+        {
+            Program.Guard("Meeting controls", MeetingDeck.ShowNow);
+        }
+
+        // Off closes the deck. Auto opens it when the mic turns on and closes it when a call ends (micChanged); a deck
+        // opened with Show Now is left alone when only a setting changes. Manual never opens or closes it by itself.
+        void UpdateMeetingDeck(bool micChanged)
         {
             Program.Guard("Meeting controls", delegate
             {
@@ -926,7 +933,7 @@ namespace Krabbz.Blynclight
                 else if (mode == MeetingControlsMode.Auto)
                 {
                     if (micApp != null) MeetingDeck.Open();
-                    else MeetingDeck.CloseDeck();
+                    else if (micChanged) MeetingDeck.CloseDeck();
                 }
                 MeetingDeck.Reload();
             });
@@ -938,7 +945,7 @@ namespace Krabbz.Blynclight
             light.ApplySettings();
             calls.Recheck();
             muteButton.Enabled = AppSettings.MuteSyncEnabled;
-            UpdateMeetingDeck();
+            UpdateMeetingDeck(false);
             K2Key.Disabled = AppSettings.K2Disabled;
             UpdateK2Listener();
             muteButton.ApplySettings();
