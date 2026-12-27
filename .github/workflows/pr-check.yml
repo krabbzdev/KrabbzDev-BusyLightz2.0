@@ -61,3 +61,29 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'DeckModel tests did not compile.' }
           & .\tests\DeckModelTests.exe
           if ($LASTEXITCODE -ne 0) { throw 'DeckModel tests failed.' }
+
+      # Opens the real deck on the runner's desktop, checks it is showing and on a screen, and saves pictures of it.
+      # Built into the whole app (all of src) so it uses the real code; /main picks the test's entry point.
+      - name: Open the meeting controls deck (smoke test)
+        shell: powershell
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $wpf = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF"
+          New-Item -ItemType Directory -Force tests\out | Out-Null
+          $files = (Get-ChildItem src\*.cs).FullName
+          & $csc /nologo /target:winexe /main:DeckSmoke /out:tests\DeckSmoke.exe "/resource:assets\alert-default.png,alert-default.png" `
+              /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll /reference:System.Web.dll /reference:System.Security.dll /reference:System.Management.dll `
+              "/reference:$wpf\UIAutomationClient.dll" "/reference:$wpf\UIAutomationTypes.dll" "/reference:$wpf\WindowsBase.dll" `
+              $files tests\DeckSmoke.cs
+          if ($LASTEXITCODE -ne 0) { throw 'The smoke test did not compile.' }
+          $p = Start-Process -FilePath .\tests\DeckSmoke.exe -ArgumentList 'tests\out' -PassThru -Wait
+          Get-Content tests\out\smoke.txt
+          if ($p.ExitCode -ne 0) { throw 'The deck smoke test failed.' }
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deck-pictures
+          path: tests/out
+          retention-days: 14

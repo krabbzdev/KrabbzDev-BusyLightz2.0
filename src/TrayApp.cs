@@ -913,13 +913,31 @@ namespace Krabbz.Blynclight
         // Opens the meeting controls deck (the pop-out button, or Auto when the mic turns on).
         public void PopOutMeetingControls()
         {
-            Program.Guard("Meeting controls", MeetingDeck.Open);
+            OpenMeetingDeck(false);
+        }
+
+        // The main window's bounds while it's showing (the deck first opens beside it), else null.
+        Rectangle? MainWindowBounds { get { return form != null && !form.IsDisposed && form.Visible ? (Rectangle?)form.Bounds : null; } }
+
+        // Opens (or with showNow, opens and raises) the deck. A failure is logged and shown, never silent.
+        void OpenMeetingDeck(bool showNow)
+        {
+            try
+            {
+                if (showNow) MeetingDeck.ShowNow(MainWindowBounds);
+                else MeetingDeck.Open(MainWindowBounds);
+            }
+            catch (Exception ex)
+            {
+                Program.LogError("Meeting controls", ex);
+                ShowBalloon("Couldn't open the meeting controls: " + ex.Message, ToolTipIcon.Error);
+            }
         }
 
         // Opens the deck right away (the Show Now button), whatever the setting and whether or not the mic is on.
         public void ShowMeetingControlsNow()
         {
-            Program.Guard("Meeting controls", MeetingDeck.ShowNow);
+            OpenMeetingDeck(true);
         }
 
         // Off closes the deck. Auto opens it when the mic turns on and closes it when a call ends (micChanged); a deck
@@ -932,7 +950,7 @@ namespace Krabbz.Blynclight
                 if (mode == MeetingControlsMode.Off) MeetingDeck.CloseDeck();
                 else if (mode == MeetingControlsMode.Auto)
                 {
-                    if (micApp != null) MeetingDeck.Open();
+                    if (micApp != null) OpenMeetingDeck(false);
                     else if (micChanged) MeetingDeck.CloseDeck();
                 }
                 MeetingDeck.Reload();

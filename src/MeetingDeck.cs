@@ -376,28 +376,72 @@ namespace Krabbz.Blynclight
             Invalidate();
         }
 
-        // Puts the deck where the user left it (if that's still on a screen), else in the bottom right.
-        public void ShowAtSavedPosition()
+        // Puts the deck where the user left it (if that's still on a screen). Otherwise beside the main window (near),
+        // or in the bottom right of the primary screen when there isn't one.
+        public void ShowAtSavedPosition(Rectangle? near)
         {
             var saved = AppSettings.DeckPosition;
             if (saved.HasValue && OnAScreen(saved.Value)) Location = saved.Value;
-            else ShowAtCorner();
+            else Location = DefaultLocation(near);
             Show();
+            LogShown();
         }
 
-        // Shows the deck if hidden, puts it back on a screen if it's off every screen, and raises it above other windows.
-        public void ShowAndRaise()
+        Point DefaultLocation(Rectangle? near)
         {
-            if (!Visible) ShowAtSavedPosition();
-            else if (!OnAScreen(Location)) ShowAtCorner();
-            TopMost = false;
-            TopMost = true;
+            if (near.HasValue)
+            {
+                var area = Screen.FromRectangle(near.Value).WorkingArea;
+                int top = Math.Max(area.Top, Math.Min(near.Value.Top, area.Bottom - Height));
+                if (near.Value.Left - Width - 10 >= area.Left) return new Point(near.Value.Left - Width - 10, top);
+                if (near.Value.Right + 10 + Width <= area.Right) return new Point(near.Value.Right + 10, top);
+                return new Point(area.Right - Width - 20, area.Bottom - Height - 20);
+            }
+            return CornerLocation();
         }
 
-        void ShowAtCorner()
+        Point CornerLocation()
         {
             var area = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(area.Right - Width - 20, area.Bottom - Height - 20);
+            return new Point(area.Right - Width - 20, area.Bottom - Height - 20);
+        }
+
+        // In app.log, so where the deck opened (and whether Windows thinks it is visible) can be checked afterwards.
+        void LogShown()
+        {
+            Program.LogEvent("Meeting controls shown at " + Location.X + "," + Location.Y + ", " + Width + "x" + Height +
+                ", screen " + Screen.FromControl(this).DeviceName + ", visible " + Visible + ", on a screen " + OnAScreen(Location));
+        }
+
+        // Show Now: shows the deck if hidden, puts it back on a screen if it's off every screen, raises it above other
+        // windows and flashes its border so it is easy to spot.
+        public void ShowAndRaise(Rectangle? near)
+        {
+            if (!Visible) ShowAtSavedPosition(near);
+            else if (!OnAScreen(Location)) { Location = DefaultLocation(near); LogShown(); }
+            TopMost = false;
+            TopMost = true;
+            Flash();
+        }
+
+        bool flashing;
+        readonly System.Windows.Forms.Timer flashTimer = new System.Windows.Forms.Timer { Interval = 1800 };
+
+        void Flash()
+        {
+            flashing = true;
+            flashTimer.Tick -= EndFlash;
+            flashTimer.Tick += EndFlash;
+            flashTimer.Stop();
+            flashTimer.Start();
+            Invalidate();
+        }
+
+        void EndFlash(object sender, EventArgs e)
+        {
+            flashTimer.Stop();
+            flashing = false;
+            Invalidate();
         }
 
         bool OnAScreen(Point p)
@@ -556,7 +600,8 @@ namespace Krabbz.Blynclight
         {
             base.OnPaint(e);
             var g = e.Graphics;
-            using (var pen = new Pen(palette.Border)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            using (var pen = new Pen(flashing ? Theme.Teams : palette.Border, flashing ? 4 : 1))
+                g.DrawRectangle(pen, flashing ? 2 : 0, flashing ? 2 : 0, Width - (flashing ? 5 : 1), Height - (flashing ? 5 : 1));
             TextRenderer.DrawText(g, "Meeting controls", Theme.SmallStrong, new Rectangle(Pad, 0, 130, HeaderH), palette.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             bool none = status == "No meeting";
@@ -586,6 +631,7 @@ namespace Krabbz.Blynclight
                 poll.Dispose();
                 armTimer.Dispose();
                 noteTimer.Dispose();
+                flashTimer.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -689,11 +735,15 @@ namespace Krabbz.Blynclight
 
         public static bool IsOpen { get { return form != null && !form.IsDisposed && form.Visible; } }
 
-        public static void Open()
+        // The deck window, or null (for the build's smoke test).
+        internal static MeetingDeckForm Current { get { return form; } }
+
+        // near: the main window's bounds, so the deck first opens beside it. null when it isn't showing.
+        public static void Open(Rectangle? near)
         {
             if (IsOpen) return;
             if (form == null || form.IsDisposed) form = new MeetingDeckForm();
-            form.ShowAtSavedPosition();
+            form.ShowAtSavedPosition(near);
         }
 
         // Picks up changed settings (theme, hidden buttons, custom buttons) if the deck is showing.
@@ -703,10 +753,10 @@ namespace Krabbz.Blynclight
         }
 
         // Show Now: opens the deck, or if it is already open brings it back into view (even from off screen).
-        public static void ShowNow()
+        public static void ShowNow(Rectangle? near)
         {
             if (form == null || form.IsDisposed) form = new MeetingDeckForm();
-            form.ShowAndRaise();
+            form.ShowAndRaise(near);
         }
 
         public static void CloseDeck()
