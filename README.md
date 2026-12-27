@@ -1,10 +1,12 @@
-# KrabbzDev-BusyLightz2.0
+# Lightz, Camera, Mute!
+
+*Online meeting lights + control system.* (Formerly BusyLightz 2.0. The GitHub page, installer file names and install folder keep their old names so existing installs keep updating.)
 
 **One app for your [Embrava Blynclight](https://embrava.com) and [Luxafor Flag](https://luxafor.com) busy lights, together.**
 
 A small Windows tray app that controls USB busy lights directly over USB, so the people around you can see at a glance whether you're free, busy or on a call. Plug in any mix of Blynclights and Luxafor Flags, as many of each as you like, and they all show the same color at the same time. It replaces both Embrava Connect and Luxafor's own app. No vendor accounts needed, and no admin rights to install it just for yourself.
 
-**No busy light? That's fine.** You can still use BusyLightz without one: it sets your Microsoft Teams status to Do not disturb whenever you're on a call in any app that uses your microphone (Zoom, a phone app, a browser call and so on), then back when you hang up. Teams can't see those calls on its own, so BusyLightz tells it for you.
+**No busy light? That's fine.** You can still use Lightz, Camera, Mute! without one: it sets your Microsoft Teams status to Do not disturb whenever you're on a call in any app that uses your microphone (Zoom, a phone app, a browser call and so on), then back when you hang up. Teams can't see those calls on its own, so Lightz, Camera, Mute! tells it for you.
 
 <img src="docs/images/busylightz-window.png" alt="The main window in the Orbit style: a glowing green top with a ring reading Available, From Teams Status, inside two orbits; a Show calendar or Hide calendar link under Settings; an Active Devices panel with Blynclight, Luxafor, MuteSync, K2 Key, Teams and Calendar tiles; and a switcher for Busy, Available, On a call and Follow Teams Status" width="440">
 
@@ -26,7 +28,7 @@ A small Windows tray app that controls USB busy lights directly over USB, so the
 
 ## Tested lights
 
-BusyLightz works with, and has been tested on, these two lights:
+Lightz, Camera, Mute! works with, and has been tested on, these two lights:
 
 - **[Embrava Blynclight Plus](https://store.embrava.com/products/blynclight-plus)**
 - **[Luxafor Flag 2](https://luxafor.com/product/flag2/)**
@@ -87,23 +89,23 @@ Connect once with a browser sign-in to your work account. No client secret is st
 
 A small pop-up shortly before each meeting in your Microsoft 365 calendar, so you don't miss one while you're heads down.
 
-<img src="docs/images/window-with-schedule.png" alt="Illustration of the BusyLightz window with My Schedule Today docked against its right side: the date, then each meeting with its time, title and place, the one on now highlighted and at the top (finished ones scroll out of sight), free time between meetings, Join buttons on online meetings, and Open my calendar at the bottom" width="760">
+<img src="docs/images/window-with-schedule.png" alt="Illustration of the Lightz, Camera, Mute! window with My Schedule Today docked against its right side: the date, then each meeting with its time, title and place, the one on now highlighted and at the top (finished ones scroll out of sight), free time between meetings, Join buttons on online meetings, and Open my calendar at the bottom" width="760">
 
 <sub><i>Illustration with sample data, not a real screenshot.</i></sub>
 
 - **The details:** the meeting's title, start and end time, place and organizer, with a video camera icon for online meetings and a calendar for the rest.
-- **My Schedule Today, beside the window:** open BusyLightz and a panel against its right side shows the day as a timeline, with the meeting on now highlighted, the free time between meetings, and Join buttons for online ones (in its own frame, with a × to hide it; it can also be turned off in Settings).
+- **My Schedule Today, beside the window:** open Lightz, Camera, Mute! and a panel against its right side shows the day as a timeline, with the meeting on now highlighted, the free time between meetings, and Join buttons for online ones (in its own frame, with a × to hide it; it can also be turned off in Settings).
 - **Today's meetings:** **Today's meetings** in the tray menu opens a small window with the day's calendar: time, title and place, the meeting on now highlighted, and a **Join** button on online ones.
 - **A live timer:** the first line ticks every second like a stopwatch (*Meeting starting in 4:32*), and the alert closes by itself when the meeting starts (if it only appears late, it counts up: *Meeting started 0:42 ago*).
 - **Join, Snooze, Dismiss:** **Join** (online meetings) opens the meeting in Teams, **Snooze 2 min** brings the alert back, **Dismiss** closes it. It never takes the keyboard from what you're typing.
 - **Yours to change** in Settings > Meeting Alerts: on or off, how early (1 to 15 minutes), a sound (quiet during calls), a picture on the alert (your own, if you like), and what the first line says.
-- **Read-only:** you allow calendar access once, in your browser. BusyLightz only reads the times, titles and links of your meetings, keeps none of it and can't change anything. If you haven't allowed it yet, a notice points you to it after an update, then reminds you at most once a week.
+- **Read-only:** you allow calendar access once, in your browser. Lightz, Camera, Mute! only reads the times, titles and links of your meetings, keeps none of it and can't change anything. If you haven't allowed it yet, a notice points you to it after an update, then reminds you at most once a week.
 
 [More about Meeting Alerts](docs/Meeting-Alerts.md).
 
 **Meeting controls:** a small always-on-top deck with Mute, Camera, Hand, Share and Leave for Zoom and Teams, so you don't hunt for the meeting window. Set it to Manual (a *Pop out meeting controls* link while your mic is on, the default), Auto (opens and closes with your mic) or Off in Settings > Calls. [More about Meeting Controls](docs/Meeting-Controls.md).
 
-**Teams meeting transcripts (opt-in):** BusyLightz can also save a copy of the transcript Teams makes of your Teams meetings as a text file, and tell you when it's ready. It records nothing itself, deletes its saved copies after 7 days by default, and an administrator of your Microsoft 365 has to approve the permission. [More about transcripts](docs/Meeting-Transcripts.md).
+**Teams meeting transcripts (opt-in):** Lightz, Camera, Mute! can also save a copy of the transcript Teams makes of your Teams meetings as a text file, and tell you when it's ready. It records nothing itself, deletes its saved copies after 7 days by default, and an administrator of your Microsoft 365 has to approve the permission. [More about transcripts](docs/Meeting-Transcripts.md).
 
 ### Setup and updates
 

@@ -488,7 +488,7 @@ namespace Krabbz.Blynclight
             var ring = new Rectangle((Width - Diameter) / 2, RingTop, Diameter, Diameter);
             DrawGlowAndOrbits(g, ring, fill, text);
 
-            TextRenderer.DrawText(g, "BusyLightz 2.0", Theme.Strong, new Point(Pad, 10), text);
+            TextRenderer.DrawText(g, "Lightz, Camera, Mute!", Theme.Strong, new Point(Pad, 10), text);
             TextRenderer.DrawText(g, "by KrabbzDev", Theme.Small, new Point(Pad + 1, 30), soft);
             var size = TextRenderer.MeasureText(g, SettingsText, Theme.Small);
             settingsBounds = new Rectangle(Width - Pad - size.Width, 10, size.Width, size.Height + 8);
@@ -772,7 +772,7 @@ namespace Krabbz.Blynclight
             var text = Theme.TextOn(fill);
             var soft = Theme.Mix(text, fill, 0.25);
 
-            TextRenderer.DrawText(g, "BusyLightz 2.0  ·  by KrabbzDev", Theme.Small, new Point(Pad, 12), soft);
+            TextRenderer.DrawText(g, "Lightz, Camera, Mute!  ·  by KrabbzDev", Theme.Small, new Point(Pad, 12), soft);
             var size = TextRenderer.MeasureText(g, SettingsText, Theme.Small);
             settingsBounds = new Rectangle(Width - Pad - size.Width, 8, size.Width, size.Height + 8);
             TextRenderer.DrawText(g, SettingsText, Theme.Small, settingsBounds, text, TextFormatFlags.VerticalCenter);
@@ -1006,7 +1006,7 @@ namespace Krabbz.Blynclight
                 using (var pen = new Pen(Theme.Border)) e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
                 DeviceTiles.BetaSticker(e.Graphics, WindowWidth - Pad - 92 - 84, 26, -3, 150);
             };
-            header.Controls.Add(new Label { Text = "BusyLightz 2.0", Font = Theme.Strong, ForeColor = Theme.Text, AutoSize = true, Location = new Point(Pad, 9) });
+            header.Controls.Add(new Label { Text = "Lightz, Camera, Mute!", Font = Theme.Strong, ForeColor = Theme.Text, AutoSize = true, Location = new Point(Pad, 9) });
             header.Controls.Add(new Label { Text = "by KrabbzDev", Font = Theme.Small, ForeColor = Theme.Muted, AutoSize = true, Location = new Point(Pad + 1, 29) });
             var settings = new Button
             {

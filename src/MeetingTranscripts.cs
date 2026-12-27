@@ -169,7 +169,7 @@ namespace Krabbz.Blynclight
             text.AppendLine(meeting.Subject);
             text.AppendLine(start.ToString("dddd, MMMM d, yyyy h:mm tt") + " - " + meeting.EndUtc.ToLocalTime().ToString("h:mm tt"));
             if (!string.IsNullOrWhiteSpace(meeting.Organizer)) text.AppendLine("Organizer: " + meeting.Organizer);
-            text.AppendLine("Transcript made by Microsoft Teams, saved by BusyLightz.");
+            text.AppendLine("Transcript made by Microsoft Teams, saved by Lightz, Camera, Mute!.");
             text.AppendLine();
             text.Append(VttToText(vtt));
             File.WriteAllText(path, text.ToString(), new UTF8Encoding(true));

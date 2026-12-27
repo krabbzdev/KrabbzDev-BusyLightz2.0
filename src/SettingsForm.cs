@@ -58,14 +58,14 @@ namespace Krabbz.Blynclight
             BackColor = Theme.Page;
             DoubleBuffered = true;
 
-            StartPage("General", GeneralGlyph, PageColors.General, "How BusyLightz looks, starts and updates.");
+            StartPage("General", GeneralGlyph, PageColors.General, "How Lightz, Camera, Mute! looks, starts and updates.");
             Heading(null, null);
             AppearancePickers();
             startWithWindows = Box("Start with Windows", AppSettings.StartWithWindows, v => AppSettings.StartWithWindows = v,
-                help: "Starts BusyLightz when you sign in to Windows, so your lights work without you opening it.");
+                help: "Starts Lightz, Camera, Mute! when you sign in to Windows, so your lights work without you opening it.");
             openWindow = Box("Open the window at sign-in (off: start in the tray only)", AppSettings.OpenWindowAtSignIn,
                 v => AppSettings.OpenWindowAtSignIn = v, true,
-                "Shows the BusyLightz window when it starts. Off, it starts quietly as an icon in the tray.");
+                "Shows the Lightz, Camera, Mute! window when it starts. Off, it starts quietly as an icon in the tray.");
             startWithWindows.CheckedChanged += delegate { openWindow.Enabled = startWithWindows.Checked; };
             openWindow.Enabled = startWithWindows.Checked;
             // Red, Green and On A Call override Teams status until this runs out.
@@ -78,9 +78,9 @@ namespace Krabbz.Blynclight
             Box("Show a notification when the lights change", AppSettings.ShowNotifications, v => AppSettings.ShowNotifications = v,
                 help: "Shows a small Windows notification each time your lights change color.");
             Box("Hotkeys: Alt+R for Busy, Alt+G for Available", AppSettings.HotkeysEnabled, v => { AppSettings.HotkeysEnabled = v; tray.ApplySettings(); },
-                help: "Press Alt+R for Busy or Alt+G for Available from any app, without opening BusyLightz. Turn off if another app uses these keys.");
+                help: "Press Alt+R for Busy or Alt+G for Available from any app, without opening Lightz, Camera, Mute!. Turn off if another app uses these keys.");
             var updates = Box("Install updates automatically", AppSettings.AutoUpdate, v => AppSettings.AutoUpdate = v,
-                help: "Downloads and installs new versions of BusyLightz by itself. Check and install looks for one right away and installs it (a copy installed for everyone asks Windows for permission first).");
+                help: "Downloads and installs new versions of Lightz, Camera, Mute! by itself. Check and install looks for one right away and installs it (a copy installed for everyone asks Windows for permission first).");
             if (Program.UpdateRepo != null) SideButton(updates, "Check and install", delegate { tray.CheckForUpdates(true); });
             if (Program.UpdateRepo != null) UpdateSchedulePicker();
             // Updates are automatic for the all-users copy (its background updater installs them).
@@ -138,7 +138,7 @@ namespace Krabbz.Blynclight
             y += 30 + RowGap;
             Box("Show me as Busy in Teams during calls in other apps", AppSettings.TeamsBusyOnCalls,
                 v => { AppSettings.TeamsBusyOnCalls = v; tray.ApplySettings(); },
-                help: "Sets your Teams status to Busy while you're on a call in another app, like Zoom or a softphone, and back afterwards. Needs BusyLightz connected to Teams.");
+                help: "Sets your Teams status to Busy while you're on a call in another app, like Zoom or a softphone, and back afterwards. Needs Lightz, Camera, Mute! connected to Teams.");
             // Meeting controls: Off, Manual or Auto.
             var deckLabel = new Label { Text = "Meeting controls (Zoom and Teams buttons)", AutoSize = true, Location = new Point(24, y + 4) };
             Add(deckLabel);
@@ -161,7 +161,7 @@ namespace Krabbz.Blynclight
             // On means working. Turning it off leaves Teams alone (AppSettings.TeamsDisabled).
             var teamsOn = UseSwitch("Sync with Microsoft Teams", !AppSettings.TeamsDisabled,
                 v => tray.SetTeamsDisabled(!v),
-                "On: BusyLightz follows your Teams status and sets Busy and your status message. Turn it off to leave Teams alone: your lights and call detection keep working, and your sign-in is kept.");
+                "On: Lightz, Camera, Mute! follows your Teams status and sets Busy and your status message. Turn it off to leave Teams alone: your lights and call detection keep working, and your sign-in is kept.");
             teamsStatus.Location = new Point(24, y + 6);
             Add(teamsStatus);
             connectButton.Bounds = new Rectangle(350, y, 130, 32);
@@ -188,7 +188,7 @@ namespace Krabbz.Blynclight
             int firstTeamsControl = page.Controls.Count;
             Box("Match my Teams status when I pick Busy, Available or On a call", AppSettings.TeamsBusyWhenPicked,
                 v => { AppSettings.TeamsBusyWhenPicked = v; tray.ApplySettings(); },
-                help: "When you pick Busy, Available or On a call in BusyLightz, your Teams status changes to match.");
+                help: "When you pick Busy, Available or On a call in Lightz, Camera, Mute!, your Teams status changes to match.");
             Box("Use Do Not Disturb instead of Busy", AppSettings.TeamsDoNotDisturb,
                 v => { AppSettings.TeamsDoNotDisturb = v; tray.ApplySettings(); },
                 help: "On by default. Shows Do Not Disturb in Teams, instead of Busy, when you pick Busy or On a call and during calls in other apps. Untick it to show Busy again. Do Not Disturb also silences Teams notifications, except from your priority contacts.");
@@ -217,7 +217,7 @@ namespace Krabbz.Blynclight
                 "Its ring here shows what your button is showing right now.");
             var muteSyncOn = UseSwitch("Use the Mutesync button", AppSettings.MuteSyncEnabled,
                 v => { AppSettings.MuteSyncEnabled = v; tray.ApplySettings(); RefreshDevices(); },
-                "On: pressing the button mutes and unmutes your mic, and its ring shows which. Turn it off and BusyLightz lets go of the button: pressing it won't mute your mic, and its ring goes dark. Use that to run the MuteMe app instead.");
+                "On: pressing the button mutes and unmutes your mic, and its ring shows which. Turn it off and Lightz, Camera, Mute! lets go of the button: pressing it won't mute your mic, and its ring goes dark. Use that to run the MuteMe app instead.");
             int firstRingControl = page.Controls.Count;
             RingSection();
             GreyOutUnless(muteSyncOn, firstRingControl);
@@ -399,7 +399,7 @@ namespace Krabbz.Blynclight
             FormClosed += delegate { tray.K2Pressed -= k2Picture.Flash; tray.K2Pressed -= LogK2Press; };
             var k2On = UseSwitch("Use the K2 key", !AppSettings.K2Disabled,
                 v => { AppSettings.K2Disabled = !v; tray.ApplySettings(); },
-                "On: BusyLightz runs the actions you set for the K2's buttons. Turn it off and BusyLightz leaves the K2 alone: no actions run, and its buttons are ordinary left and right mouse clicks again.");
+                "On: Lightz, Camera, Mute! runs the actions you set for the K2's buttons. Turn it off and Lightz, Camera, Mute! leaves the K2 alone: no actions run, and its buttons are ordinary left and right mouse clicks again.");
             int firstK2Control = page.Controls.Count;
             K2Row("Left button", K2Key.Button.Left, "What happens when you press the K2 USBC Key's left button on its own.");
             K2Row("Right button", K2Key.Button.Right, "What happens when you press the K2 USBC Key's right button on its own.");
@@ -408,7 +408,7 @@ namespace Krabbz.Blynclight
             GreyOutUnless(k2On, firstK2Control);
             Add(new Label
             {
-                Text = "No K2 software needed: out of the box its buttons are mouse clicks, and BusyLightz cancels those clicks so a press " +
+                Text = "No K2 software needed: out of the box its buttons are mouse clicks, and Lightz, Camera, Mute! cancels those clicks so a press " +
                        "only runs your action (your real mouse isn't affected). The Red Light version has no Both together.",
                 AutoSize = true,
                 MaximumSize = new Size(width - 48, 0),
@@ -611,7 +611,7 @@ namespace Krabbz.Blynclight
                     try
                     {
                         result = AllUsersInstall.InstallForEveryone()
-                            ? "Installed for everyone on this PC. BusyLightz reopens from Program Files in a few seconds."
+                            ? "Installed for everyone on this PC. Lightz, Camera, Mute! reopens from Program Files in a few seconds."
                             : null;
                     }
                     catch (Exception ex) { result = "Couldn't install for everyone: " + ex.Message; }
@@ -649,7 +649,7 @@ namespace Krabbz.Blynclight
 
             Box("Show today's meetings beside the window", AppSettings.AgendaBesideWindow,
                 v => { AppSettings.AgendaBesideWindow = v; tray.UpdateDock(); },
-                help: "While the BusyLightz window is open, a \"My Schedule Today\" panel sits against its right side with today's meetings, the one on now highlighted, and Join buttons for online meetings. It moves with the window and goes when you close it.");
+                help: "While the Lightz, Camera, Mute! window is open, a \"My Schedule Today\" panel sits against its right side with today's meetings, the one on now highlighted, and Join buttons for online meetings. It moves with the window and goes when you close it.");
 
             var leadLabel = new Label { Text = "Alert me this long before", AutoSize = true, Location = new Point(24, y + 4) };
             Add(leadLabel);
@@ -673,7 +673,7 @@ namespace Krabbz.Blynclight
             // The user's own picture, shown on the alert where the icon would be.
             var pictureLabel = new Label { Text = "Picture on the alert", AutoSize = true, Location = new Point(24, y + 6) };
             Add(pictureLabel);
-            Info(pictureLabel, "A picture on the alert where the video camera icon would be. Choose picture... uses your own (squared off from the middle, so keep the subject in the center; a small copy is kept on this PC only), Default goes back to the picture that comes with BusyLightz, and None shows just the icon.");
+            Info(pictureLabel, "A picture on the alert where the video camera icon would be. Choose picture... uses your own (squared off from the middle, so keep the subject in the center; a small copy is kept on this PC only), Default goes back to the picture that comes with Lightz, Camera, Mute!, and None shows just the icon.");
             var pictureChoose = new ModernButton { Text = "Choose picture...", Bounds = new Rectangle(196, y, 130, 32) };
             var pictureDefault = new ModernButton { Text = "Default", Bounds = new Rectangle(332, y, 70, 32) };
             var pictureNone = new ModernButton { Text = "None", Bounds = new Rectangle(408, y, 72, 32) };
@@ -695,7 +695,7 @@ namespace Krabbz.Blynclight
                     catch (Exception ex)
                     {
                         Program.LogError("Choosing the meeting alert picture", ex);
-                        MessageBox.Show(this, "That file couldn't be opened as a picture. Try a PNG or JPG.", "BusyLightz", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show(this, "That file couldn't be opened as a picture. Try a PNG or JPG.", "Lightz, Camera, Mute!", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                 }
             };
@@ -793,7 +793,7 @@ namespace Krabbz.Blynclight
                     putBack = true;
                     picker.SelectedIndex = before;
                     putBack = false;
-                    MessageBox.Show(this, "Couldn't save that: " + ex.Message, "BusyLightz", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, "Couldn't save that: " + ex.Message, "Lightz, Camera, Mute!", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             };
             Add(picker);
@@ -806,11 +806,11 @@ namespace Krabbz.Blynclight
             Heading(null, null);
             Box("Save a transcript of my Teams meetings", AppSettings.TranscriptsOn,
                 v => { AppSettings.TranscriptsOn = v; tray.CheckTranscripts(); },
-                help: "When Teams has made a transcript of a Teams meeting you were invited to, BusyLightz saves a copy as a text file in Documents\\BusyLightz Transcripts and tells you. It doesn't record anything or start transcription: the meeting has to have transcription turned on in Teams. It needs calendar access (on the Meeting Alerts page) and transcript access (below), which an administrator of your Microsoft 365 has to approve.");
+                help: "When Teams has made a transcript of a Teams meeting you were invited to, Lightz, Camera, Mute! saves a copy as a text file in Documents\\BusyLightz Transcripts and tells you. It doesn't record anything or start transcription: the meeting has to have transcription turned on in Teams. It needs calendar access (on the Meeting Alerts page) and transcript access (below), which an administrator of your Microsoft 365 has to approve.");
             // How long saved transcripts are kept before BusyLightz deletes them.
             var keepLabel = new Label { Text = "Delete saved transcripts after", AutoSize = true, Location = new Point(24, y + 4) };
             Add(keepLabel);
-            Info(keepLabel, "BusyLightz deletes the transcripts it saved (files named like 2026-11-20 0930 - Weekly planning.txt) from Documents\\BusyLightz Transcripts after this long. Copy or move a transcript out of the folder to keep it. Other files in the folder are never touched.");
+            Info(keepLabel, "Lightz, Camera, Mute! deletes the transcripts it saved (files named like 2026-11-20 0930 - Weekly planning.txt) from Documents\\BusyLightz Transcripts after this long. Copy or move a transcript out of the folder to keep it. Other files in the folder are never touched.");
             var keep = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(350, y, 130, 30) };
             foreach (int choice in AppSettings.TranscriptKeepChoices)
             {
@@ -838,7 +838,7 @@ namespace Krabbz.Blynclight
             y += 34 + RowGap;
             Add(new Label
             {
-                Text = "BusyLightz doesn't record anything and never listens to your calls. It only saves a copy of the transcript Teams already made " +
+                Text = "Lightz, Camera, Mute! doesn't record anything and never listens to your calls. It only saves a copy of the transcript Teams already made " +
                        "of a Teams meeting you were invited to, in Documents\\BusyLightz Transcripts, and deletes its copies after the time above. Zoom, phone and other calls aren't included.",
                 AutoSize = true,
                 MaximumSize = new Size(width - 48, 0),
@@ -882,7 +882,7 @@ namespace Krabbz.Blynclight
             string who = ConnectedAs(presence);
             if (!presence.CalendarGranted)
             {
-                meetingStatus.Text = who + "Not allowed yet. BusyLightz only reads the times, titles and links of your meetings, and keeps none of it.";
+                meetingStatus.Text = who + "Not allowed yet. Lightz, Camera, Mute! only reads the times, titles and links of your meetings, and keeps none of it.";
                 meetingButton.Text = "Allow access...";
             }
             else
@@ -1080,7 +1080,7 @@ namespace Krabbz.Blynclight
                 index => AppSettings.WindowStyle = WindowStyles.All[index],
                 "How the main window looks: Orbit (a big status ring), Color block or Fluent (a list, like Windows Settings).");
             Picker("Appearance", new[] { "Light", "Dark" }, AppSettings.DarkMode ? 1 : 0, index => AppSettings.DarkMode = index == 1,
-                "Light or Dark colors for BusyLightz's windows.");
+                "Light or Dark colors for the app's windows.");
         }
 
         void Picker(string label, string[] choices, int current, Action<int> save, string help)
@@ -1543,7 +1543,7 @@ namespace Krabbz.Blynclight
             y += 26;
             Controls.Add(new Label
             {
-                Text = "On: BusyLightz sets your lights. Turn it off and your lights go dark and are left alone. Teams status and call detection keep working.",
+                Text = "On: Lightz, Camera, Mute! sets your lights. Turn it off and your lights go dark and are left alone. Teams status and call detection keep working.",
                 AutoSize = true,
                 MaximumSize = new Size(width - 20 - ToggleBox.TextOffset, 0),
                 Font = new Font("Segoe UI", 9),

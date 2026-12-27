@@ -6,7 +6,7 @@
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
      xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
   <Product Id="*"
-           Name="BusyLightz"
+           Name="Lightz, Camera, Mute!"
            Language="1033"
            Version="$(var.Version)"
            Manufacturer="KrabbzDev"
@@ -30,7 +30,7 @@
       <Component Id="AppExe" Guid="{8D3F6A21-2B97-4E58-A1C4-6F0E92B7D354}" Win64="yes">
         <File Id="AppExe" Name="BusyLightz.exe" Source="$(var.BuildDir)\Krabbz9999 Blynclight App Control.exe" KeyPath="yes">
           <!-- In the Start menu for everyone. -->
-          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="BusyLightz" WorkingDirectory="INSTALLFOLDER"
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Lightz, Camera, Mute!" WorkingDirectory="INSTALLFOLDER"
                     Icon="AppIcon.exe" Advertise="no" />
         </File>
         <!-- Starts at every user's sign-in; the autostart switch checks each user's Start with Windows setting. -->
@@ -54,7 +54,7 @@
     <Property Id="TEAMSCLIENTID" Secure="yes" />
     <Property Id="TEAMSTENANTID" Secure="yes" />
 
-    <Feature Id="Main" Title="BusyLightz" Level="1">
+    <Feature Id="Main" Title="Lightz, Camera, Mute!" Level="1">
       <ComponentRef Id="AppExe" />
       <ComponentRef Id="UpdaterTaskXml" />
       <ComponentRef Id="TeamsAppIds" />

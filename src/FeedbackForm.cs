@@ -19,7 +19,7 @@ namespace Krabbz.Blynclight
         readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         readonly TextBox title = new TextBox { MaxLength = 120 };
         readonly TextBox details = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true };
-        readonly CheckBox includeDetails = new ToggleBox { Text = "Add my BusyLightz version, Windows version and connected devices", Checked = true, AutoSize = true };
+        readonly CheckBox includeDetails = new ToggleBox { Text = "Add my Lightz, Camera, Mute! version, Windows version and connected devices", Checked = true, AutoSize = true };
         readonly Button send = new ModernButton { Text = "Continue on GitHub", Accent = true, Glyph = "" };
 
         public FeedbackForm(TrayContext tray)
@@ -123,7 +123,7 @@ namespace Krabbz.Blynclight
             {
                 body.AppendLine();
                 body.AppendLine("---");
-                body.AppendLine("- BusyLightz " + Program.VersionText + (AllUsersInstall.IsThisCopy ? " (installed for everyone)" : " (installed just for me)"));
+                body.AppendLine("- Lightz, Camera, Mute! " + Program.VersionText + (AllUsersInstall.IsThisCopy ? " (installed for everyone)" : " (installed just for me)"));
                 body.AppendLine("- " + WindowsVersion());
                 body.AppendLine("- Lights: " + tray.Light.LightSummary);
                 body.AppendLine("- Mutesync Button: " + tray.MuteButton.Status);
@@ -131,7 +131,7 @@ namespace Krabbz.Blynclight
                 body.AppendLine("- Window style: " + AppSettings.WindowStyle + (AppSettings.DarkMode ? ", Dark" : ", Light"));
             }
             body.AppendLine();
-            body.AppendLine("_Sent from BusyLightz's Send feedback window._");
+            body.AppendLine("_Sent from the app's Send feedback window._");
 
             string label = kindName == "Idea" ? "enhancement" : kindName == "Problem" ? "bug" : "question";
             string url = "https://github.com/" + repo + "/issues/new" +

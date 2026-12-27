@@ -128,7 +128,7 @@ namespace Krabbz.Blynclight
 
             bool embravaRunning = EmbravaConnect.IsRunning;
             if (!teamsConnected)
-                Show(embravaStep, Mark.Info, "BusyLightz closes Embrava Connect when it finds it running, because the two fight over the light. Connect to Teams so BusyLightz shows your status, and uninstall Embrava Connect from Settings > Apps.", false);
+                Show(embravaStep, Mark.Info, "Lightz, Camera, Mute! closes Embrava Connect when it finds it running, because the two fight over the light. Connect to Teams so Lightz, Camera, Mute! shows your status, and uninstall Embrava Connect from Settings > Apps.", false);
             else if (embravaRunning)
                 Show(embravaStep, Mark.Todo, "It's running and will fight this app over the light. Quit it, then uninstall it from Settings > Apps so it doesn't start again.", true);
             else
@@ -159,7 +159,7 @@ namespace Krabbz.Blynclight
         const string EntraAppsUrl = "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade";
 
         const string AdminInstructions =
-            "Please create a Microsoft Entra app registration for KrabbzDev-BusyLightz2.0 (about 3 minutes):\r\n\r\n" +
+            "Please create a Microsoft Entra app registration for Lightz, Camera, Mute! (about 3 minutes):\r\n\r\n" +
             "1. Entra admin center > App registrations > New registration.\r\n" +
             "2. Name: Krabbz9999 Blynclight. Supported account types: this organizational directory only (single tenant).\r\n" +
             "3. Redirect URI: platform \"Public client/native (mobile & desktop)\", value http://localhost\r\n" +

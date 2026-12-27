@@ -14,7 +14,7 @@ namespace Krabbz.Blynclight
     {
         // Display name. The exe file, install folder, settings folder and registry key keep their original
         // "Krabbz9999 Blynclight..." names, because installed copies relaunch themselves by exe path after updating.
-        public const string AppName = "KrabbzDev-BusyLightz2.0";
+        public const string AppName = "Lightz, Camera, Mute!";
 
         // Stamped by build.ps1 into build\AssemblyInfo.cs.
         public static readonly Version Version = Assembly.GetExecutingAssembly().GetName().Version;
@@ -613,8 +613,8 @@ namespace Krabbz.Blynclight
                 catch (Exception ex) { Program.LogError("Opening Windows Apps settings", ex); }
             };
             string text = closed
-                ? "BusyLightz closed Embrava Connect because the two fight over the light. Please uninstall it: click here to open Apps."
-                : "Embrava Connect is running and fights BusyLightz over the light, and couldn't be closed. Please uninstall it: click here to open Apps.";
+                ? "Lightz, Camera, Mute! closed Embrava Connect because the two fight over the light. Please uninstall it: click here to open Apps."
+                : "Embrava Connect is running and fights Lightz, Camera, Mute! over the light, and couldn't be closed. Please uninstall it: click here to open Apps.";
             if (presence == null || !presence.SignedIn) text += " Then connect to Teams.";
             tray.ShowBalloonTip(20000, "Uninstall Embrava Connect", text, ToolTipIcon.Warning);
         }
@@ -1286,7 +1286,7 @@ namespace Krabbz.Blynclight
                         ShowBalloon("You're on the latest version (" + Program.VersionText + ").", ToolTipIcon.Info);
                         return;
                     }
-                    ShowBalloon("Version " + latest.ToString(3) + " is out. Starting the update now: BusyLightz closes and reopens by itself.", ToolTipIcon.Info);
+                    ShowBalloon("Version " + latest.ToString(3) + " is out. Starting the update now: Lightz, Camera, Mute! closes and reopens by itself.", ToolTipIcon.Info);
                     if (AllUsersInstall.RunUpdaterNow()) Program.LogEvent("Update now: started the background updater for version " + latest.ToString(3));
                     else ShowBalloon("The update wasn't started, because the permission prompt was closed.", ToolTipIcon.Warning);
                 }

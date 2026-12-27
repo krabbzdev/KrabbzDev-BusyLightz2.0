@@ -177,7 +177,7 @@ namespace Krabbz.Blynclight
                 object signedInName;
                 string signedInAs = claims.TryGetValue("preferred_username", out signedInName) ? signedInName as string : null;
                 if (connectedAs != null && signedInAs != null && !string.Equals(connectedAs, signedInAs, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("You signed in as " + signedInAs + ", but BusyLightz is connected as " + connectedAs +
+                    throw new InvalidOperationException("You signed in as " + signedInAs + ", but Lightz, Camera, Mute! is connected as " + connectedAs +
                         ". Sign in as " + connectedAs + " (nothing was changed). An administrator approves for the whole organization with Admin approval instead.");
                 lock (sync)
                 {
@@ -765,7 +765,7 @@ namespace Krabbz.Blynclight
             if (ex.Status == 403 && ex.Body.IndexOf("GraphAccessToTranscriptsDisabled", StringComparison.OrdinalIgnoreCase) >= 0)
                 return new InvalidOperationException("Your organization has turned off access to transcripts for apps (a Teams admin setting).");
             if (ex.Status == 401 || ex.Status == 403)
-                return new InvalidOperationException("Microsoft didn't allow reading transcripts. An administrator needs to approve OnlineMeetingTranscript.Read.All for BusyLightz.");
+                return new InvalidOperationException("Microsoft didn't allow reading transcripts. An administrator needs to approve OnlineMeetingTranscript.Read.All for Lightz, Camera, Mute!.");
             return new InvalidOperationException("Microsoft returned an error (" + ex.Status + ") reading a transcript.");
         }
 
@@ -941,7 +941,7 @@ namespace Krabbz.Blynclight
         static void Respond(Stream stream, bool isReply)
         {
             string html = isReply
-                ? "<html><body style=\"font-family:Segoe UI,sans-serif;padding:40px\"><h2>KrabbzDev-BusyLightz2.0</h2>" +
+                ? "<html><body style=\"font-family:Segoe UI,sans-serif;padding:40px\"><h2>Lightz, Camera, Mute!</h2>" +
                   "<p>Sign-in finished. You can close this tab.</p></body></html>"
                 : "";
             byte[] body = Encoding.UTF8.GetBytes(html);

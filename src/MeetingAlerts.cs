@@ -784,7 +784,7 @@ namespace Krabbz.Blynclight
                 var g = e.Graphics;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 if (over) using (var wash = new SolidBrush(Color.FromArgb(34, Theme.Teams))) g.FillRectangle(wash, brand.ClientRectangle);
-                TextRenderer.DrawText(g, "BusyLightz 2.0", BrandFont, new Point(14, 8), Theme.TeamsText);
+                TextRenderer.DrawText(g, "Lightz, Camera, Mute!", BrandFont, new Point(14, 8), Theme.TeamsText);
                 TextRenderer.DrawText(g, "Click here or double-click the tray icon to open the program", HintFont, new Point(16, 34), Theme.Muted);
                 TextRenderer.DrawText(g, "›", ArrowFont, new Rectangle(FormWidth - 40, 0, 30, BrandHeight), Theme.TeamsText,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
