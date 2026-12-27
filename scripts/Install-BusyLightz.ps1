@@ -36,7 +36,7 @@ try {
     # The project has two known addresses (before and after the GitHub repo is renamed). Try the given one, then the
     # other; any other repo is used as given.
     $oldRepo = 'krabbzdev/KrabbzDev-BusyLightz2.0'
-    $newRepo = 'krabbzdev/lightz-camera-mute'
+    $newRepo = 'krabbzdev/KrabbzDev-LightzCameraMute'
     $candidates = if ($Repo -eq $oldRepo) { @($oldRepo, $newRepo) } elseif ($Repo -eq $newRepo) { @($newRepo, $oldRepo) } else { @($Repo) }
     $latest = $null
     foreach ($candidate in $candidates) {

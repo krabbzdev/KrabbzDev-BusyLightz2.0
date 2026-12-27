@@ -26,7 +26,7 @@ namespace Krabbz.Blynclight
         // renamed. Updates are looked for at the address the build was given, then at the other one, so copies keep
         // updating before and after the rename. Any other repo (a custom build) is used as given and never swapped.
         public const string OldRepo = "krabbzdev/KrabbzDev-BusyLightz2.0";
-        public const string NewRepo = "krabbzdev/lightz-camera-mute";
+        public const string NewRepo = "krabbzdev/KrabbzDev-LightzCameraMute";
 
         static string resolvedFrom, resolvedTo;
 
