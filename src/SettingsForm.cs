@@ -185,7 +185,7 @@ namespace Krabbz.Blynclight
             Add(showNowButton);
             y += 36 + RowGap;
 
-            Heading("Buttons to show", MeetingGlyph);
+            Heading("Buttons to show", DeckGlyph);
             foreach (var action in DeckAction.All)
             {
                 string buttonId = action.Id;

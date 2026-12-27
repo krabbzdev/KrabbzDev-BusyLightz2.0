@@ -57,6 +57,15 @@ static class UiPictures
                 showPage.Invoke(settings, new object[] { i });
                 Pump(400);
                 Save(settings, Path.Combine(outDir, "settings-page-" + i + ".png"));
+                // A page longer than the window: also draw it scrolled to the bottom.
+                var scroller = pages[i] as ScrollableControl;
+                if (scroller != null && scroller.VerticalScroll.Visible)
+                {
+                    scroller.AutoScrollPosition = new Point(0, 100000);
+                    Pump(300);
+                    Save(settings, Path.Combine(outDir, "settings-page-" + i + "-bottom.png"));
+                    scroller.AutoScrollPosition = new Point(0, 0);
+                }
             }
             Console.WriteLine("Saved " + pages.Count + " Settings pages");
         }
