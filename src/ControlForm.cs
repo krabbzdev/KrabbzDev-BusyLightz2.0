@@ -870,6 +870,7 @@ namespace Krabbz.Blynclight
     {
         const int WindowWidth = 440, Pad = 16;
         const string BackNowLink = "Back to Teams now";
+        const string PopOutLink = "Pop out meeting controls";
 
         readonly TrayContext tray;
         readonly OverrideStrip strip = new OverrideStrip();
@@ -952,6 +953,7 @@ namespace Krabbz.Blynclight
             strip.LinkClicked += delegate
             {
                 if (tray.OverrideOn) tray.SetState(LightState.FollowTeams);
+                else if (tray.MeetingButtonShown) tray.PopOutMeetingControls();
                 else tray.OpenHelp();
             };
             Controls.Add(strip);
@@ -1208,8 +1210,16 @@ namespace Krabbz.Blynclight
             strip.Wrapped = false;
             if (!tray.OverrideOn)
             {
-                strip.Message = HotkeyTip();
-                strip.Link = null;
+                if (tray.MeetingButtonShown)
+                {
+                    strip.Message = "Meeting controls";
+                    strip.Link = PopOutLink;
+                }
+                else
+                {
+                    strip.Message = HotkeyTip();
+                    strip.Link = null;
+                }
             }
             else
             {

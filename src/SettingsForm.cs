@@ -139,6 +139,21 @@ namespace Krabbz.Blynclight
             Box("Show me as Busy in Teams during calls in other apps", AppSettings.TeamsBusyOnCalls,
                 v => { AppSettings.TeamsBusyOnCalls = v; tray.ApplySettings(); },
                 help: "Sets your Teams status to Busy while you're on a call in another app, like Zoom or a softphone, and back afterwards. Needs BusyLightz connected to Teams.");
+            // Meeting controls: Off, Manual or Auto.
+            var deckLabel = new Label { Text = "Meeting controls (Zoom and Teams buttons)", AutoSize = true, Location = new Point(24, y + 4) };
+            Add(deckLabel);
+            Info(deckLabel, "A small always-on-top deck with Mute, Camera, Hand, Share and Leave for your Zoom or Teams meeting. It never takes the keyboard from what you're doing. Off: not offered. Manual: a Pop out meeting controls button shows in the main window while your mic is on. Auto: the deck opens when your mic turns on and closes when it turns off.");
+            var deckMode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(350, y, 130, 30) };
+            deckMode.Items.AddRange(new object[] { "Off", "Manual", "Auto" });
+            deckMode.SelectedIndex = (int)AppSettings.MeetingControls;
+            deckMode.SelectedIndexChanged += delegate
+            {
+                if (deckMode.SelectedIndex < 0) return;
+                AppSettings.MeetingControls = (MeetingControlsMode)deckMode.SelectedIndex;
+                tray.ApplySettings();
+            };
+            Add(deckMode);
+            y += 30 + RowGap;
             EndPage();
 
             StartPage("Microsoft Teams", TeamsGlyph, PageColors.Teams, "Follow your Teams status, and keep Teams in step with your lights.");

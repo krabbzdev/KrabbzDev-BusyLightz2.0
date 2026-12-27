@@ -101,6 +101,8 @@ A small pop-up shortly before each meeting in your Microsoft 365 calendar, so yo
 
 [More about Meeting Alerts](docs/Meeting-Alerts.md).
 
+**Meeting controls:** a small always-on-top deck with Mute, Camera, Hand, Share and Leave for Zoom and Teams, so you don't hunt for the meeting window. Set it to Manual (a *Pop out meeting controls* link while your mic is on, the default), Auto (opens and closes with your mic) or Off in Settings > Calls. [More about Meeting Controls](docs/Meeting-Controls.md).
+
 **Teams meeting transcripts (opt-in):** BusyLightz can also save a copy of the transcript Teams makes of your Teams meetings as a text file, and tell you when it's ready. It records nothing itself, deletes its saved copies after 7 days by default, and an administrator of your Microsoft 365 has to approve the permission. [More about transcripts](docs/Meeting-Transcripts.md).
 
 ### Setup and updates
@@ -140,6 +142,7 @@ Windows doesn't let installers pin apps to the Start menu. Pin it yourself (righ
 | [Using the Light](docs/Using-the-Light.md) | Supported lights, the window, override timer, tray menu, hotkeys, notifications, Settings, Send feedback |
 | [Teams Status](docs/Teams-Status.md) | Connecting to Teams, what each color means, Busy in Teams, status messages |
 | [Meeting Alerts](docs/Meeting-Alerts.md) | A pop-up before each meeting, with the details and a Join button, and its settings |
+| [Meeting Controls](docs/Meeting-Controls.md) | A pop-out deck of Mute, Camera, Hand, Share and Leave buttons for Zoom and Teams meetings |
 | [Teams Meeting Transcripts](docs/Meeting-Transcripts.md) | Saving the transcripts Teams makes of your meetings, and what an admin has to approve |
 | [Call Detection](docs/Call-Detection.md) | How the lights know you're on a call, ignoring apps |
 | [Setup Checklist](docs/Setup-Checklist.md) | Every step of the checklist explained |

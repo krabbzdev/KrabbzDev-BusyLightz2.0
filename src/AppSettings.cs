@@ -106,6 +106,13 @@ namespace Krabbz.Blynclight
             get { return Ranged("CallFlashMs", MinCallFlashMs, MaxCallFlashMs, DefaultCallFlashMs); }
             set { SetInt("CallFlashMs", value); }
         }
+        // Meeting controls (the pop-out Zoom and Teams button deck): 0 Off, 1 Manual (a button shows while the mic is on),
+        // 2 Auto (opens when the mic turns on, closes when it turns off). Manual unless changed.
+        public static MeetingControlsMode MeetingControls
+        {
+            get { return (MeetingControlsMode)Ranged("MeetingControls", 0, 2, (int)MeetingControlsMode.Manual); }
+            set { SetInt("MeetingControls", (int)value); }
+        }
         // Light brightness, in percent: 5 to 100.
         public const int MinBrightness = 5;
         public static int Brightness

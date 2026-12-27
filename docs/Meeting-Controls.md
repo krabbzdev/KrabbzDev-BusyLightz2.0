@@ -1,0 +1,29 @@
+# Meeting Controls
+
+A small always-on-top deck of buttons for your Zoom or Teams meeting: **Mute**, **Camera**, **Hand**, **Share** and **Leave**. It replaces the separate Meeting Deck app.
+
+Clicking a button finds your meeting (even when it's behind other windows), sends that app's own keyboard shortcut, and puts you back in the window you were using. The deck never takes the keyboard from what you're typing. **Leave** needs a second click within 3 seconds, so you can't hang up by accident. The top shows **Zoom**, **Teams** or **No meeting**. Drag it by its title bar; the ✕ closes it.
+
+## Turning it on
+
+**Settings > Calls > Meeting controls** has three choices:
+
+- **Manual (the default):** while your microphone is in use, a **Pop out meeting controls** link shows in the main window, in the row above the status buttons. Click it to open the deck.
+- **Auto:** the deck opens when your microphone turns on and closes when it turns off.
+- **Off:** no link and no deck.
+
+"Microphone in use" is the same call detection the lights use, so it follows your *Count it as a call after the mic is in use for* setting. While a manual Busy, Available or On a call pick is active, that row shows its countdown instead, so the link is hidden then; Auto still opens the deck.
+
+## Zoom and Teams shortcuts it sends
+
+| Button | Zoom | Teams |
+| --- | --- | --- |
+| Mute | Alt+A | Ctrl+Shift+M |
+| Camera | Alt+V | Ctrl+Shift+O |
+| Hand | Alt+Y | Ctrl+Shift+K |
+| Share | Alt+S | Ctrl+Shift+E |
+| Leave | Alt+Q | Ctrl+Shift+H |
+
+Zoom's shortcuts have to be on in Zoom (Settings > Keyboard shortcuts). If no meeting is found, or its window can't be brought forward, nothing is sent and the deck says so.
+
+Not in this version yet: Chat, People and Thumbs Up, the tile colors that show when you're muted, and custom buttons.

@@ -320,6 +320,8 @@ namespace Krabbz.Blynclight
         readonly MuteSyncButton muteButton = new MuteSyncButton(AppSettings.MuteSyncEnabled);
         // App that has the microphone open, or null when not on a call.
         MicApp callApp;
+        // App that has the mic open per the detector (even when Turn lights red is off), or null.
+        MicApp micApp;
         // Reads Teams status and sets Teams to Busy during non-Teams calls; null when no Teams app is configured.
         TeamsPresence presence;
         ToolStripMenuItem presenceItem;
@@ -893,6 +895,7 @@ namespace Krabbz.Blynclight
                 if (app != null && !app.IsTeams && AppSettings.TeamsBusyOnCalls) presence.CallStarted();
                 else presence.CallEnded();
             }
+            micApp = app;
             var shown = AppSettings.CallsTurnRed ? app : null;
             // In app.log, so what the lights did during a call can be traced afterwards.
             if (app != null) Program.LogEvent("Call started (" + app.Name + ")" + (shown == null ? ", lights not changed (Turn lights red is off)" : ""));
@@ -901,6 +904,31 @@ namespace Krabbz.Blynclight
             light.SetOverride(shown != null ? CallState : null);
             if (shown == null && wasOverriding && light.State == LightState.FollowTeams) HandBackToTeams();
             Refresh();
+            UpdateMeetingDeck();
+        }
+
+        // True while the mic is in use and Meeting controls is on Manual: the main window then offers the pop-out button.
+        public bool MeetingButtonShown { get { return micApp != null && AppSettings.MeetingControls == MeetingControlsMode.Manual; } }
+
+        // Opens the meeting controls deck (the pop-out button, or Auto when the mic turns on).
+        public void PopOutMeetingControls()
+        {
+            Program.Guard("Meeting controls", MeetingDeck.Open);
+        }
+
+        // Off closes the deck; Auto opens it while the mic is on and closes it when it turns off; Manual leaves it alone.
+        void UpdateMeetingDeck()
+        {
+            Program.Guard("Meeting controls", delegate
+            {
+                var mode = AppSettings.MeetingControls;
+                if (mode == MeetingControlsMode.Off) MeetingDeck.CloseDeck();
+                else if (mode == MeetingControlsMode.Auto)
+                {
+                    if (micApp != null) MeetingDeck.Open();
+                    else MeetingDeck.CloseDeck();
+                }
+            });
         }
 
         // Re-applies call and hotkey settings after they change in the Settings window.
@@ -909,6 +937,7 @@ namespace Krabbz.Blynclight
             light.ApplySettings();
             calls.Recheck();
             muteButton.Enabled = AppSettings.MuteSyncEnabled;
+            UpdateMeetingDeck();
             K2Key.Disabled = AppSettings.K2Disabled;
             UpdateK2Listener();
             muteButton.ApplySettings();

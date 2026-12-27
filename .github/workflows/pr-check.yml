@@ -7,6 +7,10 @@ on:
   pull_request:
     branches:
       - main
+  # Also on every push to main, so a commit made straight to main is still compiled and tested.
+  push:
+    branches:
+      - main
 
 # A newer push to the same pull request replaces the run that's still going.
 concurrency:
@@ -42,3 +46,13 @@ jobs:
       - name: Build
         shell: powershell
         run: .\build.ps1 -Version 0.0.1
+
+      # Plain tests of the logic that picks the Zoom or Teams meeting window (tests\MeetingFinderTests.cs).
+      - name: Unit tests
+        shell: powershell
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /out:tests\MeetingFinderTests.exe tests\MeetingFinderTests.cs src\MeetingFinder.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Tests did not compile.' }
+          & .\tests\MeetingFinderTests.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed.' }

@@ -66,6 +66,7 @@ A small Windows app that controls USB busy lights, so the people around you can 
 | [Mutesync Button and K2 USBC Key](Mute-Button-and-K2-Key.md) | Muting with a Mutesync Button, its ring colors, and K2 USBC Key macros |
 | [Teams Status](Teams-Status.md) | Connecting to Teams, what each color means, Do not disturb in Teams, status messages |
 | [Meeting Alerts](Meeting-Alerts.md) | A pop-up before each meeting with a Join button, My Schedule Today, and their settings |
+| [Meeting Controls](Meeting-Controls.md) | A pop-out deck of Mute, Camera, Hand, Share and Leave buttons for Zoom and Teams meetings |
 | [Teams Meeting Transcripts](Meeting-Transcripts.md) | Saving the transcripts Teams makes of your meetings (opt-in), and what an admin has to approve |
 | [Call Detection](Call-Detection.md) | How the light knows you're on a call, ignoring apps, Test microphone |
 | [Setup Checklist](Setup-Checklist.md) | Every step of the checklist explained |
