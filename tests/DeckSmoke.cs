@@ -50,7 +50,7 @@ static class DeckSmoke
         var colors = new[] { Color.FromArgb(200, 40, 40), Color.FromArgb(30, 140, 60), Color.FromArgb(240, 200, 50) };
         for (int i = 0; i < colors.Length; i++)
         {
-            using (var form = new Form { ClientSize = new Size(240, 80), BackColor = Color.Black, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(40, 40) })
+            using (var form = new Form { FormBorderStyle = FormBorderStyle.None, ClientSize = new Size(240, 80), BackColor = Color.Black, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(40, 40) })
             {
                 var swatch = new Swatch { Fill = colors[i], Bounds = new Rectangle(0, 0, 240, 80) };
                 var pill = new ActionPill("Show Now", "Show meeting controls now") { Bounds = new Rectangle(20, 20, 98, 28) };
