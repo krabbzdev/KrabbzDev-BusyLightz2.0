@@ -76,7 +76,6 @@ On **Settings > Meeting Controls**:
 - **Color buttons by meeting state**: Mute is red when muted and green when live, Camera and Share go green, Hand goes yellow.
 - **Buttons**: pick one to move it up or down, hide it, rename it, change its icon, pick its color, pick the colors for its on and off (muted) states, or turn state colors off for just that button. Reset look puts it back.
 
-Not in this version yet: Up Next and Later Today, date, time and weather in the header.
 
 ## Coming from the Meeting Deck app
 
