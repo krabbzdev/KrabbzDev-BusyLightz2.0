@@ -764,8 +764,7 @@ namespace Krabbz.Blynclight
             {
                 case "Keys": PressKeys(value); break;
                 case "Mute":
-                    bool? muted = MicMute.IsMuted();
-                    if (muted.HasValue) MicMute.SetMuted(!muted.Value, "the K2 USBC Key");
+                    MuteController.Press("the K2 USBC Key", null);   // the meeting's mute in a meeting, else the Windows mic
                     break;
                 case "BusyAvailable":
                     tray.SetState(tray.Light.State == LightState.Red ? LightState.Green : LightState.Red);

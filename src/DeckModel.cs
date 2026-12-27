@@ -555,6 +555,53 @@ namespace Krabbz.Blynclight
         }
     }
 
+    // One mute for every way of muting (the deck, its hotkeys, the Mutesync button, the K2 key). While a Zoom or
+    // Teams meeting is open they all press the meeting's own mute; outside a meeting they mute the Windows mic.
+    // Both mutes count for what is shown: either one muted means you are muted. Pure rules, so they are unit tested.
+    static class MuteLogic
+    {
+        // The mute state to show, or null if it can't be told (never a guess): in a meeting it is muted if either
+        // the Windows mic or the meeting is muted, live only if both are known to be live.
+        public static bool? Effective(bool meetingOpen, bool? windows, bool? meeting)
+        {
+            if (!meetingOpen) return windows;
+            if (windows == true || meeting == true) return true;
+            if (windows == false && meeting == false) return false;
+            return null;
+        }
+
+        public class Press
+        {
+            public bool? SetWindowsMuted;   // set the Windows mic mute to this (null = leave it)
+            public bool ToggleMeeting;   // press the meeting's own mute once
+        }
+
+        // What one press does. Outside a meeting: toggle the Windows mic (nothing if its state can't be read).
+        // In a meeting: if anything is muted, unmute all of what is muted; else mute the meeting. A meeting whose
+        // state can't be read is only pressed when nothing else is muted, so a press can't mute by accident.
+        public static Press Decide(bool meetingOpen, bool? windows, bool? meeting)
+        {
+            var press = new Press();
+            if (!meetingOpen)
+            {
+                if (windows.HasValue) press.SetWindowsMuted = !windows.Value;
+                return press;
+            }
+            if (windows == true) press.SetWindowsMuted = false;
+            if (meeting == true) press.ToggleMeeting = true;
+            if (windows != true && meeting != true) press.ToggleMeeting = true;
+            return press;
+        }
+
+        // After a press, a meeting's mute can take a moment to show in its window, so for a couple of seconds the
+        // state we just set is used instead of reading the window. (null = no recent press.)
+        public static bool? Expected(bool? expected, DateTime setAtUtc, DateTime nowUtc)
+        {
+            if (!expected.HasValue) return null;
+            return (nowUtc - setAtUtc).TotalSeconds <= 2.5 ? expected : null;
+        }
+    }
+
     // One button as read from a meeting window: its name and, for toggle buttons, whether it is on.
     class UiaButton
     {

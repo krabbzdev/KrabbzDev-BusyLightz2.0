@@ -121,6 +121,8 @@ namespace Krabbz.Blynclight
         void Tick()
         {
             bool changed = false;
+            // Read before taking the lock, so looking at the meeting window never holds up a button press.
+            bool? muted = port != null && enabled ? MuteController.EffectiveMuted() : MicMute.IsMuted();
             lock (gate)
             {
                 if (!enabled) return;
@@ -131,7 +133,7 @@ namespace Krabbz.Blynclight
                     changed = Open();
                     if (port == null) { if (changed) RaiseStatusLater(); return; }
                 }
-                ShowMuted(MicMute.IsMuted());
+                ShowMuted(muted);
             }
             if (changed) RaiseStatus();
         }
@@ -190,9 +192,8 @@ namespace Krabbz.Blynclight
                         if (b == Pressed && !buttonDown)
                         {
                             buttonDown = true;
-                            // Mute or unmute as soon as it's pressed, like a key.
-                            bool? muted = MicMute.IsMuted();
-                            if (muted.HasValue && MicMute.SetMuted(!muted.Value, "the Mutesync Button")) ShowMuted(!muted.Value);
+                            // Mute or unmute as soon as it's pressed, like a key. In a meeting that is the meeting's own mute.
+                            MuteController.Press("the Mutesync Button", null);
                         }
                         else if (b == Released) buttonDown = false;
                     }

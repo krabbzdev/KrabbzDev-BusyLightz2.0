@@ -423,6 +423,7 @@ namespace Krabbz.Blynclight
             };
             deckHotkeyRetry.Tick += delegate { RegisterDeckHotkeys(); };
             RegisterDeckHotkeys();
+            MuteController.Notice = text => ShowBalloon(text, ToolTipIcon.Warning);
             MeetingDeck.GetPresence = () => presence;
             MeetingDeck.OpenSettings = ShowSettings;
             MeetingDeck.GrantCalendar = GrantCalendarAccess;

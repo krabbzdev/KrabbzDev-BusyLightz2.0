@@ -339,6 +339,52 @@ static class DeckModelTests
         Check("Other fields are still held when one is unclear", MeetingState.Parse(new[] { B("Mute"), B("Unmute"), B("Stop Video") }).MergedOver(old).CameraOn == true);
     }
 
+    static void Mute()
+    {
+        // What is shown
+        Check("No meeting: the Windows mic is what shows", MuteLogic.Effective(false, true, false) == true && MuteLogic.Effective(false, false, true) == false && MuteLogic.Effective(false, null, false) == null);
+        Check("Meeting, both live", MuteLogic.Effective(true, false, false) == false);
+        Check("Meeting muted shows muted", MuteLogic.Effective(true, false, true) == true);
+        Check("Windows muted in a meeting shows muted", MuteLogic.Effective(true, true, false) == true);
+        Check("Windows muted even when the meeting can't be read shows muted", MuteLogic.Effective(true, true, null) == true);
+        Check("Meeting muted even when Windows can't be read shows muted", MuteLogic.Effective(true, null, true) == true);
+        Check("Live only counts when both are known", MuteLogic.Effective(true, false, null) == null && MuteLogic.Effective(true, null, false) == null && MuteLogic.Effective(true, null, null) == null);
+
+        // What a press does
+        var p = MuteLogic.Decide(false, false, null);
+        Check("No meeting, live: mute Windows", p.SetWindowsMuted == true && !p.ToggleMeeting);
+        p = MuteLogic.Decide(false, true, null);
+        Check("No meeting, muted: unmute Windows", p.SetWindowsMuted == false && !p.ToggleMeeting);
+        p = MuteLogic.Decide(false, null, null);
+        Check("No meeting, unreadable: do nothing", !p.SetWindowsMuted.HasValue && !p.ToggleMeeting);
+        p = MuteLogic.Decide(true, false, false);
+        Check("Meeting, both live: mute the meeting only", !p.SetWindowsMuted.HasValue && p.ToggleMeeting);
+        p = MuteLogic.Decide(true, false, true);
+        Check("Meeting muted: unmute the meeting only", !p.SetWindowsMuted.HasValue && p.ToggleMeeting);
+        p = MuteLogic.Decide(true, true, false);
+        Check("Windows muted, meeting live: unmute Windows and leave the meeting alone", p.SetWindowsMuted == false && !p.ToggleMeeting);
+        p = MuteLogic.Decide(true, true, true);
+        Check("Both muted: unmute both", p.SetWindowsMuted == false && p.ToggleMeeting);
+        p = MuteLogic.Decide(true, true, null);
+        Check("Windows muted, meeting unreadable: unmute Windows, don't touch the meeting", p.SetWindowsMuted == false && !p.ToggleMeeting);
+        p = MuteLogic.Decide(true, false, null);
+        Check("Meeting unreadable, Windows live: one meeting press", !p.SetWindowsMuted.HasValue && p.ToggleMeeting);
+        p = MuteLogic.Decide(true, null, true);
+        Check("Windows unreadable, meeting muted: unmute the meeting", !p.SetWindowsMuted.HasValue && p.ToggleMeeting);
+
+        // A quick double press: the second sees what the first set.
+        var t0 = new DateTime(2026, 12, 27, 12, 0, 0, DateTimeKind.Utc);
+        Check("A just-set state is used for 2.5 seconds", MuteLogic.Expected(true, t0, t0.AddSeconds(1)) == true);
+        Check("Then the window is read again", MuteLogic.Expected(true, t0, t0.AddSeconds(3)) == null);
+        Check("No recent press means no expectation", MuteLogic.Expected(null, t0, t0) == null);
+        bool? meetingMuted = false;
+        var first = MuteLogic.Decide(true, false, meetingMuted);
+        if (first.ToggleMeeting) meetingMuted = !meetingMuted.Value;
+        var second = MuteLogic.Decide(true, false, MuteLogic.Expected(meetingMuted, t0, t0.AddMilliseconds(300)));
+        if (second.ToggleMeeting) meetingMuted = !meetingMuted.Value;
+        Check("Two quick presses mute then unmute", first.ToggleMeeting && second.ToggleMeeting && meetingMuted == false);
+    }
+
     static int Main()
     {
         Keys();
@@ -346,6 +392,7 @@ static class DeckModelTests
         Names();
         Custom();
         RealNames();
+        Mute();
         Themes();
         Looks();
         Hotkeys();

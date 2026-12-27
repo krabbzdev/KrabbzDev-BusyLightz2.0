@@ -986,6 +986,9 @@ namespace Krabbz.Blynclight
                     {
                         text = app.ToString();
                         read = ReadState(meeting.Handle);
+                        // The Mute tile counts both mutes (the meeting's and the Windows mic), and a just-pressed state first.
+                        if (read != null && MeetingControlsOn())
+                            read.Muted = MuteLogic.Effective(true, MicMute.IsMuted(), MuteController.MeetingMuted(read.Muted));
                     }
                 }
                 finally { Interlocked.Exchange(ref polling, 0); }
@@ -993,6 +996,8 @@ namespace Krabbz.Blynclight
                 catch (InvalidOperationException) { }   // the deck was closed meanwhile (includes ObjectDisposedException)
             });
         }
+
+        static bool MeetingControlsOn() { return AppSettings.MeetingControls != MeetingControlsMode.Off; }
 
         MeetingState ReadState(IntPtr hwnd)
         {
@@ -1076,6 +1081,15 @@ namespace Krabbz.Blynclight
                 return;
             }
             Disarm();
+            if (item.Action != null && item.Action.Id == "mute")
+            {
+                MuteController.Press("the deck", text => { try { BeginInvoke((Action)delegate { ShowNote(text); }); } catch (InvalidOperationException) { } });
+                // Show the new state soon.
+                var later = new System.Windows.Forms.Timer { Interval = 500 };
+                later.Tick += delegate { later.Stop(); later.Dispose(); if (!IsDisposed) CheckMeeting(); };
+                later.Start();
+                return;
+            }
             if (Interlocked.CompareExchange(ref sending, 1, 0) != 0) return;
             IntPtr foreground = DeckNative.GetForegroundWindow();
             var windows = DeckNative.VisibleWindows();
@@ -1544,6 +1558,133 @@ namespace Krabbz.Blynclight
         }
     }
 
+    // One mute for the deck's Mute tile and hotkey, the Mutesync button and the K2 key. While a Zoom or Teams meeting
+    // is open (and Meeting controls isn't Off) a press changes the meeting's own mute, and clears the Windows mic mute
+    // if that is on too, so one press never leaves you silent while something says live. With no meeting a press
+    // toggles the Windows mic mute, as before. What is shown counts both mutes. The rules are MuteLogic's.
+    static class MuteController
+    {
+        static readonly object gate = new object();     // one press at a time, in order
+        static readonly object cacheGate = new object();
+        static bool? expected;                          // the meeting's mute as our last press set it
+        static DateTime expectedAt;
+        static bool cachedOpen;
+        static bool? cachedMeeting;
+        static DateTime cachedAt = DateTime.MinValue;
+
+        // Where problems go when the caller has nowhere better (the tray's balloon). Set by the app.
+        public static Action<string> Notice;
+
+        static bool InUse { get { return AppSettings.MeetingControls != MeetingControlsMode.Off; } }
+
+        // Is a meeting open, and what does its own button say? Reads Windows and the meeting window, so not on the UI thread.
+        static bool ReadMeeting(out bool? muted, out WindowFacts meeting, out List<WindowFacts> windows, out IntPtr foreground)
+        {
+            muted = null;
+            foreground = DeckNative.GetForegroundWindow();
+            windows = DeckNative.VisibleWindows();
+            WindowFacts active = null;
+            foreach (var w in windows) if (w.Handle == foreground) active = w;
+            if (active == null) active = DeckNative.Describe(foreground);
+            MeetingApp app;
+            meeting = MeetingFinder.Pick(active, MeetingDeck.LastMeeting, windows, MeetingDeck.Pinned, out app);
+            if (meeting == null) return false;
+            try { muted = MeetingState.Parse(MeetingUia.Buttons(meeting.Handle)).Muted; }
+            catch (Exception) { muted = null; }   // can't be read: unknown, not a guess
+            return true;
+        }
+
+        static bool? WithExpected(bool? read)
+        {
+            lock (cacheGate) return MuteLogic.Expected(expected, expectedAt, DateTime.UtcNow) ?? read;
+        }
+
+        // For the deck's own reading of the meeting: what it read, with a just-pressed state taking priority.
+        public static bool? MeetingMuted(bool? read) { return WithExpected(read); }
+
+        // The mute state to show on the Mutesync ring and the Mute tile (both mutes counted), or null if it can't be told.
+        // Cheap enough to call twice a second: the window is only looked at every 2.5 seconds.
+        public static bool? EffectiveMuted()
+        {
+            bool? windows = MicMute.IsMuted();
+            if (!InUse) return windows;
+            bool open;
+            bool? meeting;
+            lock (cacheGate)
+            {
+                if ((DateTime.UtcNow - cachedAt).TotalSeconds > 2.5)
+                {
+                    bool? read;
+                    WindowFacts found;
+                    List<WindowFacts> all;
+                    IntPtr fg;
+                    try { cachedOpen = ReadMeeting(out read, out found, out all, out fg); cachedMeeting = read; }
+                    catch (Exception ex) { Program.LogError("Reading the meeting's mute", ex); cachedOpen = false; cachedMeeting = null; }
+                    cachedAt = DateTime.UtcNow;
+                }
+                open = cachedOpen;
+                meeting = MuteLogic.Expected(expected, expectedAt, DateTime.UtcNow) ?? cachedMeeting;
+            }
+            return MuteLogic.Effective(open, windows, meeting);
+        }
+
+        // One press. Runs in the background; report (may be null) gets a short message if something went wrong.
+        public static void Press(string by, Action<string> report)
+        {
+            Program.Background("Mute press", delegate
+            {
+                string problem = null;
+                lock (gate)
+                {
+                    try { problem = PressNow(by); }
+                    catch (Exception ex) { Program.LogError("Mute press (" + by + ")", ex); problem = "Couldn't change the mute. See the log."; }
+                }
+                if (problem != null)
+                {
+                    var tell = report ?? Notice;
+                    if (tell != null) tell(problem);
+                }
+            });
+        }
+
+        static string PressNow(string by)
+        {
+            bool? meetingMuted = null;
+            WindowFacts meeting = null;
+            var windows = new List<WindowFacts>();
+            IntPtr foreground = IntPtr.Zero;
+            bool open = InUse && ReadMeeting(out meetingMuted, out meeting, out windows, out foreground);
+            meetingMuted = WithExpected(meetingMuted);
+            bool? windowsMuted = MicMute.IsMuted();
+            var press = MuteLogic.Decide(open, windowsMuted, meetingMuted);
+            string problem = null;
+            if (open && !windowsMuted.HasValue && !meetingMuted.HasValue) { /* both unreadable: still one press of the meeting's mute */ }
+            if (!open && !windowsMuted.HasValue) return "Couldn't read the microphone's mute, so nothing was changed.";
+            if (press.SetWindowsMuted.HasValue && !MicMute.SetMuted(press.SetWindowsMuted.Value, by))
+                problem = "Couldn't change the Windows microphone mute.";
+            if (press.ToggleMeeting)
+            {
+                IntPtr used;
+                string failed = DeckRunner.Run(new DeckItem { Action = DeckAction.ById("mute") }, foreground, windows, MeetingDeck.LastMeeting, IntPtr.Zero, out used);
+                if (failed != null) problem = "Couldn't reach the meeting to change its mute: " + failed;
+                else
+                {
+                    if (used != IntPtr.Zero) MeetingDeck.LastMeeting = used;
+                    Program.LogEvent("Meeting mute pressed with " + by);
+                    lock (cacheGate)
+                    {
+                        // What we just set, until the meeting's window shows it.
+                        expected = meetingMuted.HasValue ? (bool?)!meetingMuted.Value : null;
+                        expectedAt = DateTime.UtcNow;
+                        cachedAt = DateTime.MinValue;
+                    }
+                }
+            }
+            else lock (cacheGate) cachedAt = DateTime.MinValue;
+            return problem;
+        }
+    }
+
     // Runs a built-in button from its system-wide hotkey, with the deck open or not. Leave needs a second press
     // within three seconds, like its tile.
     static class DeckHotkeyRunner
@@ -1572,6 +1713,11 @@ namespace Krabbz.Blynclight
                     return;
                 }
                 armedId = null;
+            }
+            if (action != null && action.Id == "mute")
+            {
+                MuteController.Press("the Mute hotkey", text => { try { ui.BeginInvoke((Action)delegate { report(text); }); } catch (InvalidOperationException) { } });
+                return;
             }
             if (Interlocked.CompareExchange(ref sending, 1, 0) != 0) return;
             IntPtr foreground = DeckNative.GetForegroundWindow();

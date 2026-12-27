@@ -436,7 +436,7 @@ namespace Krabbz.Blynclight
                 var join = new ModernButton { Text = "Join", Accent = true, Bounds = new Rectangle(x, 128, 104, 36) };
                 join.Click += delegate
                 {
-                    OpenLink(meeting.JoinUrl);
+                    OpenJoin(meeting);
                     Close();
                 };
                 Controls.Add(join);
@@ -473,6 +473,20 @@ namespace Krabbz.Blynclight
             if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) return;
             try { Process.Start(uri.AbsoluteUri); }
             catch (Exception ex) { Program.LogError("Opening the meeting link", ex); }
+        }
+
+        // Join, the same everywhere (alerts, schedule, deck): the Teams or Zoom app where it can take the link,
+        // else the browser. Only web links.
+        internal static void OpenJoin(CalendarMeeting meeting)
+        {
+            if (meeting == null) return;
+            string link = DeckAgenda.AppLink(meeting.JoinUrl, DeckAgendaStyle.AppOf(meeting));
+            if (link == null) return;
+            try { Process.Start(link); }
+            catch (Exception)
+            {
+                OpenLink(meeting.JoinUrl);   // no app to take the link
+            }
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -1232,7 +1246,7 @@ namespace Krabbz.Blynclight
                 var button = new PillButton("Join", true) { Bounds = new Rectangle(width - 14 - 84, 34, 84, 36) };
                 button.Click += delegate
                 {
-                    MeetingAlertForm.OpenLink(meeting.JoinUrl);
+                    MeetingAlertForm.OpenJoin(meeting);
                     Dismiss();
                 };
                 hero.Controls.Add(button);
@@ -1281,7 +1295,7 @@ namespace Krabbz.Blynclight
                 var button = new PillButton("Join", false) { Bounds = new Rectangle(width - 12 - 84, 16, 84, 36) };
                 button.Click += delegate
                 {
-                    MeetingAlertForm.OpenLink(meeting.JoinUrl);
+                    MeetingAlertForm.OpenJoin(meeting);
                     Dismiss();
                 };
                 card.Controls.Add(button);
