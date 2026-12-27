@@ -258,65 +258,156 @@ namespace Krabbz.Blynclight
         }
     }
 
-    // The space under the status card. While an override is on it shows how long is left and a link back to
-    // Teams on one line; otherwise a short paragraph (Wrapped), with its link on its own line below.
-    // It always takes the same space so the buttons below never move.
-    class OverrideStrip : PaintedControl
+    // The row above the status buttons. Normally the Meeting controls switch (Off / Manual / Auto), always visible.
+    // While a manual Busy, Available or On a call pick is overriding Teams, it also shows the countdown and a link
+    // back to Teams status. Left and Right change the setting; Enter or Space (during an override) goes back to Teams.
+    class MeetingRow : PaintedControl
     {
-        public string Message = "";
-        public string Link;
-        public bool Highlighted;
-        public bool Wrapped;
-        public event Action LinkClicked;
+        static readonly string[] Names = { "Off", "Manual", "Auto" };
+        const int SegW = 54, SegH = 26, PillX = 124;
+
+        public MeetingControlsMode Mode = MeetingControlsMode.Manual;
+        public string OverrideText;          // e.g. "14:52 left"; null when no override is on
+        public string BackLink;              // shown on the right during an override
+        public event Action<MeetingControlsMode> ModePicked;
+        public event Action BackClicked;
+        int hover = -1;
+        bool linkHover;
         Rectangle linkBounds;
+
+        public MeetingRow()
+        {
+            SetStyle(ControlStyles.Selectable, true);
+            TabStop = true;
+            AccessibleName = "Meeting controls";
+            AccessibleRole = AccessibleRole.Grouping;
+        }
+
+        Rectangle Pill { get { return new Rectangle(PillX, (Height - SegH - 6) / 2, SegW * 3 + 6, SegH + 6); } }
+
+        Rectangle Segment(int i) { return new Rectangle(Pill.X + 3 + i * SegW, Pill.Y + 3, SegW, SegH); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
             var g = e.Graphics;
-            var text = Highlighted ? Theme.TeamsText : Theme.Muted;
-            // The one-line countdown sits in a band at the top, not the whole space.
-            var band = Wrapped ? new Rectangle(0, 0, Width, Height) : new Rectangle(0, 0, Width, Math.Min(Height, 38));
-            if (Highlighted) Theme.FillRounded(g, new Rectangle(0, 0, Width - 1, band.Height - 1), 8, Theme.TeamsTint, Theme.TeamsTint);
+            bool over = OverrideText != null;
+            Color back = over ? Theme.TeamsTint : Theme.Card;
+            Theme.FillRounded(g, new Rectangle(0, 0, Width - 1, Height - 1), 10, back, over ? Theme.TeamsTint : Theme.Border);
+            TextRenderer.DrawText(g, over ? "\u23F1  " + OverrideText : "Meeting controls", Theme.SmallStrong,
+                new Rectangle(12, 0, PillX - 16, Height), over ? Theme.TeamsText : Theme.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+
+            var pill = Pill;
+            Theme.FillRounded(g, pill, pill.Height / 2, Theme.Page, Focused && ShowFocusCues ? Theme.Teams : Theme.Border);
+            for (int i = 0; i < Names.Length; i++)
+            {
+                var r = Segment(i);
+                bool active = (int)Mode == i;
+                if (active) Theme.FillRounded(g, r, r.Height / 2, Theme.Teams, Theme.Teams);
+                else if (i == hover) Theme.FillRounded(g, r, r.Height / 2, Theme.TeamsTint, Theme.TeamsTint);
+                TextRenderer.DrawText(g, Names[i], Theme.SmallStrong, r, active ? Color.White : Theme.Muted,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
+
             linkBounds = Rectangle.Empty;
-
-            if (Wrapped)
+            if (!over || BackLink == null) return;
+            using (var underline = new Font(Theme.SmallStrong, FontStyle.Underline))
             {
-                var area = new Rectangle(12, 4, Width - 24, Height - 8);
-                var flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding;
-                int used = TextRenderer.MeasureText(g, Message, Theme.Small, new Size(area.Width, 0), flags).Height;
-                TextRenderer.DrawText(g, Message, Theme.Small, area, text, flags);
-                if (Link == null) return;
-                using (var underline = new Font(Theme.Small, FontStyle.Underline))
-                {
-                    var size = TextRenderer.MeasureText(g, Link, underline, Size.Empty, TextFormatFlags.NoPadding);
-                    linkBounds = new Rectangle(area.X, area.Y + used + 2, size.Width, size.Height);
-                    TextRenderer.DrawText(g, Link, underline, linkBounds, Theme.TeamsText, TextFormatFlags.NoPadding);
-                }
-                return;
+                var size = TextRenderer.MeasureText(g, BackLink, underline, Size.Empty, TextFormatFlags.NoPadding);
+                linkBounds = new Rectangle(Width - size.Width - 14, 0, size.Width + 4, Height);
+                TextRenderer.DrawText(g, BackLink, underline, linkBounds, linkHover ? Theme.Teams : Theme.TeamsText,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
             }
+        }
 
-            TextRenderer.DrawText(g, Message, Theme.Body, new Rectangle(12, 0, Width - 24, band.Height), text,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
-            if (Link == null) return;
-            using (var underline = new Font(Theme.Body, FontStyle.Underline))
-            {
-                var size = TextRenderer.MeasureText(g, Link, underline);
-                linkBounds = new Rectangle(Width - size.Width - 8, 0, size.Width, band.Height);
-                TextRenderer.DrawText(g, Link, underline, linkBounds, text, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-            }
+        int SegmentAt(Point p)
+        {
+            for (int i = 0; i < Names.Length; i++) if (Segment(i).Contains(p)) return i;
+            return -1;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            Cursor = linkBounds.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            int seg = SegmentAt(e.Location);
+            bool link = linkBounds.Contains(e.Location);
+            if (seg != hover || link != linkHover) { hover = seg; linkHover = link; Invalidate(); }
+            Cursor = seg >= 0 || link ? Cursors.Hand : Cursors.Default;
             base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            hover = -1; linkHover = false; Invalidate();
+            base.OnMouseLeave(e);
         }
 
         protected override void OnMouseClick(MouseEventArgs e)
         {
-            if (linkBounds.Contains(e.Location) && LinkClicked != null) LinkClicked();
+            Focus();
+            int seg = SegmentAt(e.Location);
+            if (seg >= 0) Pick((MeetingControlsMode)seg);
+            else if (linkBounds.Contains(e.Location) && BackClicked != null) BackClicked();
             base.OnMouseClick(e);
+        }
+
+        void Pick(MeetingControlsMode mode)
+        {
+            if (mode != Mode && ModePicked != null) ModePicked(mode);
+        }
+
+        protected override bool IsInputKey(Keys key)
+        {
+            return key == Keys.Left || key == Keys.Right || base.IsInputKey(key);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Left && Mode > MeetingControlsMode.Off) { Pick(Mode - 1); e.Handled = true; }
+            else if (e.KeyCode == Keys.Right && Mode < MeetingControlsMode.Auto) { Pick(Mode + 1); e.Handled = true; }
+            else if ((e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) && OverrideText != null && BackClicked != null) { BackClicked(); e.Handled = true; }
+            base.OnKeyDown(e);
+        }
+
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+    }
+
+    // "Pop out" in the lower left of the status area, while the mic is on: opens the meeting controls deck. It has its own
+    // solid fill so it reads on every status colour.
+    class PopOutButton : PaintedControl
+    {
+        public const string FullName = "Pop out meeting controls";
+        bool hover;
+
+        public PopOutButton()
+        {
+            SetStyle(ControlStyles.Selectable, true);
+            TabStop = true;
+            Cursor = Cursors.Hand;
+            AccessibleName = FullName;
+            AccessibleRole = AccessibleRole.PushButton;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            var r = new Rectangle(0, 0, Width - 1, Height - 1);
+            Theme.FillRounded(g, r, Height / 2, hover ? Theme.TeamsTint : Theme.Card, Focused && ShowFocusCues ? Theme.Teams : Theme.Border);
+            TextRenderer.DrawText(g, "Pop out  \u2197", Theme.SmallStrong, r, Theme.TeamsText,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+        protected override void OnKeyUp(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) OnClick(EventArgs.Empty);
+            base.OnKeyUp(e);
         }
     }
 
@@ -869,11 +960,11 @@ namespace Krabbz.Blynclight
     class ControlForm : Form
     {
         const int WindowWidth = 440, Pad = 16;
-        const string BackNowLink = "Back to Teams now";
-        const string PopOutLink = "Pop out meeting controls";
+        const string BackNowLink = "Back to Teams";
 
         readonly TrayContext tray;
-        readonly OverrideStrip strip = new OverrideStrip();
+        readonly MeetingRow deckRow = new MeetingRow();
+        readonly PopOutButton popOut = new PopOutButton();
         readonly ModernButton partyButton = new ModernButton { Text = "Party Mode", Rainbow = true, Glyph = "" };
         // Only the parts the chosen style uses are created; the rest stay null.
         StatusCard status;
@@ -927,6 +1018,17 @@ namespace Krabbz.Blynclight
                 y = status.Bottom + 8;
             }
 
+            // Pop out: the lower left of the status area, only while the mic is on (see RefreshDisplay).
+            var popOutSize = new Size(98, 28);
+            if (ring != null) popOut.Bounds = new Rectangle(Pad, ring.Bottom - popOutSize.Height - 14, popOutSize.Width, popOutSize.Height);
+            else if (block != null) popOut.Bounds = new Rectangle(Pad, block.Bottom - popOutSize.Height - 10, popOutSize.Width, popOutSize.Height);
+            else popOut.Bounds = new Rectangle(status.Left + 10, status.Bottom - popOutSize.Height - 6, popOutSize.Width, popOutSize.Height);
+            popOut.Click += delegate { tray.PopOutMeetingControls(); };
+            deviceHint.SetToolTip(popOut, PopOutButton.FullName);
+            popOut.Visible = false;
+            Controls.Add(popOut);
+            popOut.BringToFront();
+
             // Every device BusyLightz works with, greyed out when it isn't plugged in.
             devices = new DevicePanel { Bounds = new Rectangle(Pad, y, width, DevicePanel.PanelHeight) };
             // A greyed-out Teams tile signs in to Microsoft (or turns Teams sync back on); a greyed-out Calendar tile asks
@@ -948,16 +1050,15 @@ namespace Krabbz.Blynclight
             Controls.Add(devices);
             y = devices.Bottom + 8;
 
-            // One line: the override countdown, or a short tip.
-            strip.Bounds = new Rectangle(Pad, y, width, 38);
-            strip.LinkClicked += delegate
-            {
-                if (tray.OverrideOn) tray.SetState(LightState.FollowTeams);
-                else if (tray.MeetingButtonShown) tray.PopOutMeetingControls();
-                else tray.OpenHelp();
-            };
-            Controls.Add(strip);
-            y = strip.Bottom + 10;
+            // Meeting controls (the pop-out Zoom and Teams deck): the Off / Manual / Auto switch, always here. While a manual
+            // pick overrides Teams it also shows the countdown and the way back.
+            deckRow.Bounds = new Rectangle(Pad, y, width, 42);
+            deckRow.BackLink = BackNowLink;
+            deckRow.ModePicked += delegate(MeetingControlsMode mode) { AppSettings.MeetingControls = mode; tray.ApplySettings(); };
+            deckRow.BackClicked += delegate { if (tray.OverrideOn) tray.SetState(LightState.FollowTeams); };
+            deviceHint.SetToolTip(deckRow, "Meeting controls: a small deck of Zoom and Teams buttons. Off: none. Manual: Pop out shows while your mic is on. Auto: it opens by itself while your mic is on.");
+            Controls.Add(deckRow);
+            y = deckRow.Bottom + 10;
 
             // The four modes.
             if (style == WindowStyles.Orbit)
@@ -1206,37 +1307,15 @@ namespace Krabbz.Blynclight
                 block.Invalidate();
             }
 
-            strip.Highlighted = tray.OverrideOn;
-            strip.Wrapped = false;
-            if (!tray.OverrideOn)
-            {
-                if (tray.MeetingButtonShown)
-                {
-                    strip.Message = "Meeting controls";
-                    strip.Link = PopOutLink;
-                }
-                else
-                {
-                    strip.Message = HotkeyTip();
-                    strip.Link = null;
-                }
-            }
-            else
-            {
-                strip.Message = left != null ? "⏱  Back to Teams status in " + tray.OverrideTimeLeftInWords : "Stays on until you change it";
-                strip.Link = BackNowLink;
-            }
-            strip.Invalidate();
+            deckRow.Mode = AppSettings.MeetingControls;
+            deckRow.OverrideText = !tray.OverrideOn ? null : left != null ? left + " left" : "Override on";
+            deckRow.Invalidate();
+            popOut.Visible = tray.MeetingButtonShown;
 
             if (tiles != null) foreach (var tile in tiles) tile.Active = tile.State == picked;
             if (pills != null) { pills.Active = picked; pills.Invalidate(); }
             if (list != null) { list.Active = picked; list.Invalidate(); }
             partyButton.Text = picked == LightState.Party ? "Stop the party" : "Party Mode";
-        }
-
-        static string HotkeyTip()
-        {
-            return AppSettings.HotkeysEnabled ? "Tip: Alt+R and Alt+G work from any app." : "Pick a mode below.";
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)

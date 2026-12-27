@@ -153,6 +153,10 @@ namespace Krabbz.Blynclight
                 tray.ApplySettings();
             };
             Add(deckMode);
+            // The main window's Meeting controls switch changes the same setting: keep this list in step with it.
+            Action syncDeckMode = delegate { if (deckMode.SelectedIndex != (int)AppSettings.MeetingControls) deckMode.SelectedIndex = (int)AppSettings.MeetingControls; };
+            tray.DisplayChanged += syncDeckMode;
+            Disposed += delegate { tray.DisplayChanged -= syncDeckMode; };
             y += 30 + RowGap;
             var customizeDeck = new Button { Text = "Customize the deck...", Bounds = new Rectangle(24, y, 220, 34) };
             customizeDeck.Click += delegate

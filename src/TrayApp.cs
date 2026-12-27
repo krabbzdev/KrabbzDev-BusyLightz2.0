@@ -907,8 +907,8 @@ namespace Krabbz.Blynclight
             UpdateMeetingDeck();
         }
 
-        // True while the mic is in use and Meeting controls is on Manual: the main window then offers the pop-out button.
-        public bool MeetingButtonShown { get { return micApp != null && AppSettings.MeetingControls == MeetingControlsMode.Manual; } }
+        // True while the mic is in use and Meeting controls isn't Off: the main window then offers Pop out.
+        public bool MeetingButtonShown { get { return micApp != null && AppSettings.MeetingControls != MeetingControlsMode.Off; } }
 
         // Opens the meeting controls deck (the pop-out button, or Auto when the mic turns on).
         public void PopOutMeetingControls()

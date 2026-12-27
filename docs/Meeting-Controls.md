@@ -6,13 +6,15 @@ Clicking a button finds your meeting (even when it's behind other windows), send
 
 ## Turning it on
 
-**Settings > Calls > Meeting controls** has three choices (and **Customize the deck...** just below it, see Customizing):
+The **Meeting controls** switch is on the main window, in the row above the status buttons, so one click changes it. **Settings > Calls > Meeting controls** has the same choice, and the two stay in step.
 
-- **Manual (the default):** while your microphone is in use, a **Pop out meeting controls** link shows in the main window, in the row above the status buttons. Click it to open the deck.
-- **Auto:** the deck opens when your microphone turns on and closes when it turns off.
-- **Off:** no link and no deck.
+- **Manual (the default):** while your microphone is in use, a **Pop out** button shows in the lower left of the status area (hover it for "Pop out meeting controls"). Click it to open the deck.
+- **Auto:** the deck opens when your microphone turns on and closes when it turns off. **Pop out** is there too if you've closed it.
+- **Off:** no button and no deck.
 
-"Microphone in use" is the same call detection the lights use, so it follows your *Count it as a call after the mic is in use for* setting. While a manual Busy, Available or On a call pick is active, that row shows its countdown instead, so the link is hidden then; Auto still opens the deck.
+"Microphone in use" is the same call detection the lights use, so it follows your *Count it as a call after the mic is in use for* setting. While a manual Busy, Available or On a call pick is overriding Teams, the same row shows the countdown and **Back to Teams**, next to the switch.
+
+From the keyboard, click into the switch and use the Left and Right arrow keys.
 
 ## Zoom and Teams shortcuts it sends
 
