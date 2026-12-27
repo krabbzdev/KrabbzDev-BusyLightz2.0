@@ -69,10 +69,11 @@ namespace Krabbz.Blynclight
         public DeckAction Action;
         public CustomButton Custom;
         public ButtonStyle Style;   // the user's look for this button, or null
+        public bool Plus;           // the "Add button" tile
 
-        public string Id { get { return Action != null ? Action.Id : "c:" + Custom.Id; } }
-        public string Icon { get { return Style != null && Style.Icon != null ? Style.Icon : Action != null ? Action.Icon : Custom.Icon; } }
-        public string Label { get { return Style != null && Style.Label != null ? Style.Label : Action != null ? Action.Label : Custom.Label; } }
+        public string Id { get { return Plus ? "+" : Action != null ? Action.Id : "c:" + Custom.Id; } }
+        public string Icon { get { return Plus ? "+" : Style != null && Style.Icon != null ? Style.Icon : Action != null ? Action.Icon : Custom.Icon; } }
+        public string Label { get { return Plus ? "Add button" : Style != null && Style.Label != null ? Style.Label : Action != null ? Action.Label : Custom.Label; } }
         public bool Confirm { get { return Action != null && Action.Confirm; } }
     }
 
@@ -231,6 +232,7 @@ namespace Krabbz.Blynclight
         public string StateLabel;  // replaces Label while the state colours this tile
         public bool Dimmed;        // "off" state in the muted text colour
         public bool Armed;         // Leave, waiting for its second click
+        public Action<MouseEventArgs> RightClicked;
         public Color? Base;        // the tile's own colour (colourful look or the user's choice), else the theme's
         public float Scale = 1f;   // deck size / 100
         bool hover;
@@ -278,6 +280,12 @@ namespace Krabbz.Blynclight
             int labelH = (int)(20 * Scale);
             TextRenderer.DrawText(g, label, labelFont, new Rectangle(2, Height - labelH - (int)(4 * Scale), Width - 4, labelH), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Right && RightClicked != null) RightClicked(e);
+            base.OnMouseUp(e);
         }
 
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -560,9 +568,16 @@ namespace Krabbz.Blynclight
         readonly DeckCard card = new DeckCard();
         readonly DeckLater later = new DeckLater();
         readonly System.Windows.Forms.Timer calendarTimer = new System.Windows.Forms.Timer { Interval = 5 * 60 * 1000 };
-        readonly System.Windows.Forms.Timer countdownTimer = new System.Windows.Forms.Timer { Interval = 30 * 1000 };
+        readonly System.Windows.Forms.Timer countdownTimer = new System.Windows.Forms.Timer { Interval = 15 * 1000 };
         DeckAgendaData agenda = new DeckAgendaData();
         int calendarBusy;
+        readonly Label mini = new Label();
+        readonly System.Windows.Forms.Timer weatherTimer = new System.Windows.Forms.Timer { Interval = 15 * 60 * 1000 };
+        List<MeetingApp> appsOpen = new List<MeetingApp>();
+        string weatherText = "";
+        string weatherKey = "";   // the weather settings the text was read for
+        int weatherBusy;
+        Rectangle badgeRect = Rectangle.Empty;
         bool frozen;   // the build's picture test shows made-up data and keeps the real readings out
         int gridBottom;
         List<DeckItem> items = new List<DeckItem>();
@@ -593,6 +608,13 @@ namespace Krabbz.Blynclight
             close.Cursor = Cursors.Hand;
             close.Click += delegate { Close(); };
             Controls.Add(close);
+            mini.Font = Theme.Body;
+            mini.BackColor = Color.Transparent;
+            mini.TextAlign = ContentAlignment.MiddleCenter;
+            mini.Cursor = Cursors.Hand;
+            mini.Click += delegate { ToggleCollapsed(); };
+            Controls.Add(mini);
+            weatherTimer.Tick += delegate { Program.Guard("Meeting controls weather", RefreshWeather); };
             card.JoinClicked = JoinMeeting;
             card.FixClicked = FixCalendar;
             later.JoinClicked = JoinMeeting;
@@ -608,6 +630,7 @@ namespace Krabbz.Blynclight
             CheckMeeting();
             poll.Start();
             calendarTimer.Start();
+            weatherTimer.Start();
             countdownTimer.Start();
             RefreshCalendar();
         }
@@ -670,12 +693,14 @@ namespace Krabbz.Blynclight
                 if (styles.TryGetValue(key, out style)) item.Style = style;
                 list.Add(item);
             }
+            if (AppSettings.DeckPlusTile && customs.Count < CustomButton.Max) list.Add(new DeckItem { Plus = true });
             return list;
         }
 
         // The tile's own colour: the user's choice, else the colourful default, else null (the theme's tile colour).
         static Color? TileColor(DeckItem item, bool colorful)
         {
+            if (item.Plus) return null;
             if (item.Style != null && item.Style.Color != null) return ColorTranslator.FromHtml(item.Style.Color);
             if (colorful) return ColorTranslator.FromHtml(DeckLayout.ColorfulDefault(item.Id));
             return null;
@@ -688,6 +713,8 @@ namespace Krabbz.Blynclight
             palette = Resolve(AppSettings.DeckTheme);
             BackColor = palette.Back;
             close.ForeColor = palette.Muted;
+            mini.ForeColor = palette.Muted;
+            mini.Text = AppSettings.DeckCollapsed ? "\u25A2" : "\u2013";
             foreach (var tile in tiles) { Controls.Remove(tile); tile.Dispose(); }
             tiles.Clear();
             items = BuildItems();
@@ -704,9 +731,11 @@ namespace Krabbz.Blynclight
             gridBottom = HeaderH + rows * TileH + (rows - 1) * Gap;
             ClientSize = new Size(totalW, gridBottom + StatusH + Pad);
             close.Bounds = new Rectangle(ClientSize.Width - 34, 2, 28, 26);
+            mini.Bounds = new Rectangle(ClientSize.Width - 62, 2, 28, 26);
             card.Palette = later.Palette = palette;
             card.Scale = later.Scale = scale;
-            card.Visible = cardW > 0;
+            card.Visible = cardW > 0 && !AppSettings.DeckCollapsed;
+            foreach (var t in tiles) t.Visible = !AppSettings.DeckCollapsed;
             card.Bounds = new Rectangle(Pad + gridW + Gap * 2, HeaderH, cardW, Math.Min(rows, 2) * TileH + (Math.Min(rows, 2) - 1) * Gap);
             later.Bounds = new Rectangle(Pad, gridBottom + Gap, totalW - Pad * 2, 0);
 
@@ -724,9 +753,13 @@ namespace Krabbz.Blynclight
                     Bounds = new Rectangle(Pad + (i % Columns) * (TileW + Gap), HeaderH + (i / Columns) * (TileH + Gap), TileW, TileH),
                 };
                 tile.Click += delegate { Program.Guard("Meeting controls", () => TileClicked(index)); };
+                tile.RightClicked = delegate(MouseEventArgs me) { Program.Guard("Meeting controls", () => ShowTileMenu(index, tiles[index].PointToScreen(me.Location))); };
                 tiles.Add(tile);
                 Controls.Add(tile);
             }
+            foreach (var t in tiles) t.Visible = !AppSettings.DeckCollapsed;
+            string key = AppSettings.DeckWeather + "|" + AppSettings.DeckWeatherPlace + "|" + AppSettings.DeckWeatherUnit;
+            if (key != weatherKey && !frozen) { weatherKey = key; weatherText = ""; RefreshWeather(); }
             ApplyState();
             ShowAgenda();
             Invalidate();
@@ -736,6 +769,7 @@ namespace Krabbz.Blynclight
         internal void ShowSample(DeckAgendaData data, MeetingState sample, string app)
         {
             frozen = true;
+            weatherText = "\u2600 72\u00B0F";
             agenda = data;
             state = sample;
             status = app;
@@ -756,12 +790,12 @@ namespace Krabbz.Blynclight
             var rest = new List<CalendarMeeting>();
             if (AppSettings.DeckCalendar && view.Status == DeckAgendaData.Ok)
                 for (int i = 1; i < todo.Count && rest.Count < AppSettings.DeckLaterCount; i++) rest.Add(todo[i]);
-            later.Rows = rest;
+            later.Rows = AppSettings.DeckCollapsed ? new List<CalendarMeeting>() : rest;
             int wanted = later.WantedHeight;
             later.Visible = wanted > 0;
             later.Bounds = new Rectangle(later.Left, gridBottom + Gap, later.Width, wanted);
             int bottom = wanted > 0 ? gridBottom + Gap + wanted : gridBottom;
-            int height = bottom + StatusH + Pad;
+            int height = AppSettings.DeckCollapsed ? HeaderH + 4 : bottom + StatusH + Pad;
             if (ClientSize.Height != height) ClientSize = new Size(ClientSize.Width, height);
             card.Invalidate();
             later.Invalidate();
@@ -937,6 +971,7 @@ namespace Krabbz.Blynclight
             {
                 string text = "No meeting";
                 MeetingState read = null;
+                var open = new List<MeetingApp>();
                 try
                 {
                     IntPtr foreground = DeckNative.GetForegroundWindow();
@@ -945,7 +980,8 @@ namespace Krabbz.Blynclight
                     foreach (var w in windows) if (w.Handle == foreground) active = w;
                     if (active == null) active = DeckNative.Describe(foreground);
                     MeetingApp app;
-                    var meeting = MeetingFinder.Pick(active, last, windows, out app);
+                    var meeting = MeetingFinder.Pick(active, last, windows, MeetingDeck.Pinned, out app);
+                    open = MeetingFinder.AppsOpen(windows);
                     if (meeting != null)
                     {
                         text = app.ToString();
@@ -953,7 +989,7 @@ namespace Krabbz.Blynclight
                     }
                 }
                 finally { Interlocked.Exchange(ref polling, 0); }
-                try { BeginInvoke((Action)delegate { ShowCheck(text, read); }); }
+                try { BeginInvoke((Action)delegate { ShowCheck(text, read, open); }); }
                 catch (InvalidOperationException) { }   // the deck was closed meanwhile (includes ObjectDisposedException)
             });
         }
@@ -969,9 +1005,10 @@ namespace Krabbz.Blynclight
             }
         }
 
-        void ShowCheck(string text, MeetingState read)
+        void ShowCheck(string text, MeetingState read, List<MeetingApp> open)
         {
             if (frozen) return;
+            appsOpen = open;
             bool changed = text != status;
             status = text;
             if (text == "No meeting") state = null;
@@ -1006,6 +1043,7 @@ namespace Krabbz.Blynclight
         {
             if (index < 0 || index >= items.Count) return;
             var item = items[index];
+            if (item.Plus) { OpenDeckSettings(); return; }
             if (item.Confirm && armed != index)
             {
                 Disarm();
@@ -1064,21 +1102,242 @@ namespace Krabbz.Blynclight
             var g = e.Graphics;
             using (var pen = new Pen(flashing ? Theme.Teams : palette.Border, flashing ? 4 : 1))
                 g.DrawRectangle(pen, flashing ? 2 : 0, flashing ? 2 : 0, Width - (flashing ? 5 : 1), Height - (flashing ? 5 : 1));
-            TextRenderer.DrawText(g, "Meeting controls", Theme.SmallStrong, new Rectangle(Pad, 0, 130, HeaderH), palette.Text,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            bool none = status == "No meeting";
-            TextRenderer.DrawText(g, (none ? "\u25CB " : "\u25CF ") + status, Theme.Small,
-                new Rectangle(Pad + 130, 0, 100, HeaderH), none ? palette.Muted : DeckLook.Green, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            string line = note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Meeting Controls)." : null);
+            DrawHeader(g);
+            string line = AppSettings.DeckCollapsed ? null : note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Meeting Controls)." : null);
             if (line != null)
                 TextRenderer.DrawText(g, line, Theme.Small, new Rectangle(Pad, Height - StatusH - 4, Width - Pad * 2, StatusH),
                     note != null ? Theme.Red : palette.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
 
+        // Title, date and time, weather, then on the right the meeting badge. What doesn't fit is left out.
+        void DrawHeader(Graphics g)
+        {
+            const TextFormatFlags Flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+            int right = mini.Left - 8;
+            // The badge: which app the buttons are aimed at; click to switch when both are open.
+            bool none = status == "No meeting";
+            string badge = none ? "\u25CB No meeting" : "\u25CF " + status + (MeetingDeck.Pinned != MeetingApp.None ? " \u00B7 pinned" : "") + (appsOpen.Count > 1 ? " \u21C4" : "");
+            var badgeSize = TextRenderer.MeasureText(g, badge, Theme.Small, new Size(400, HeaderH), Flags);
+            int bw = badgeSize.Width + 14, bh = badgeSize.Height + 6;
+            badgeRect = new Rectangle(right - bw, (HeaderH - bh) / 2, bw, bh);
+            if (none)
+            {
+                TextRenderer.DrawText(g, badge, Theme.Small, badgeRect, palette.Muted, Flags | TextFormatFlags.HorizontalCenter);
+                badgeRect = Rectangle.Empty;
+            }
+            else
+            {
+                Color back = DeckAgendaStyle.BadgeColor(status, palette.Accent);
+                Theme.FillRounded(g, badgeRect, bh / 2, back, back);
+                TextRenderer.DrawText(g, badge, Theme.Small, badgeRect, DeckLook.IsLight(back) ? Color.Black : Color.White, Flags | TextFormatFlags.HorizontalCenter);
+            }
+            int limit = (none ? right - bw : badgeRect.Left) - 8;
+            int x = Pad;
+            string title = "Meeting controls";
+            int titleW = TextRenderer.MeasureText(g, title, Theme.SmallStrong, new Size(400, HeaderH), Flags).Width;
+            TextRenderer.DrawText(g, title, Theme.SmallStrong, new Rectangle(x, 0, titleW, HeaderH), palette.Text, Flags);
+            x += titleW + 14;
+            var extras = new List<string>();
+            if (AppSettings.DeckClock) extras.Add(DeckHeader.Clock(DateTime.Now, System.Globalization.CultureInfo.CurrentCulture));
+            if (AppSettings.DeckWeather && weatherText.Length > 0) extras.Add(weatherText);
+            foreach (string text in extras)
+            {
+                int w = TextRenderer.MeasureText(g, text, Theme.Small, new Size(400, HeaderH), Flags).Width;
+                if (x + w > limit) break;
+                TextRenderer.DrawText(g, text, Theme.Small, new Rectangle(x, 0, w, HeaderH), palette.Text, Flags);
+                x += w + 14;
+            }
+        }
+
+        void ToggleCollapsed()
+        {
+            AppSettings.DeckCollapsed = !AppSettings.DeckCollapsed;
+            Rebuild();
+        }
+
+        // Click the badge to switch between a Teams and a Zoom meeting (pins the choice).
+        void BadgeClicked()
+        {
+            var currentApp = status == "Zoom" ? MeetingApp.Zoom : status == "Teams" ? MeetingApp.Teams : MeetingApp.None;
+            var next = MeetingFinder.NextApp(appsOpen, currentApp);
+            if (next != MeetingApp.None)
+            {
+                MeetingDeck.Pinned = next;
+                ShowNote("Switching to " + next + ".");
+            }
+            else if (MeetingDeck.Pinned != MeetingApp.None)
+            {
+                MeetingDeck.Pinned = MeetingApp.None;
+                ShowNote("Following the meeting you're in.");
+            }
+            else if (currentApp != MeetingApp.None) ShowNote("Only a " + currentApp + " meeting is open.");
+            CheckMeeting();
+        }
+
+        // Reads the weather in the background, now and every 15 minutes (Open-Meteo, the place from Settings).
+        void RefreshWeather()
+        {
+            if (!AppSettings.DeckWeather) { if (weatherText.Length > 0) { weatherText = ""; Invalidate(); } return; }
+            var place = DeckHeader.LoadPlace(AppSettings.DeckWeatherPlace);
+            if (place == null) return;
+            if (Interlocked.CompareExchange(ref weatherBusy, 1, 0) != 0) return;
+            string unit = AppSettings.DeckWeatherUnit;
+            Program.Background("Meeting controls weather", delegate
+            {
+                string text = null;
+                try { text = DeckWeatherClient.Current(place, unit); }
+                catch (Exception ex) { Program.LogEvent("Meeting controls couldn't read the weather: " + ex.Message); }   // keep the last reading
+                finally { Interlocked.Exchange(ref weatherBusy, 0); }
+                if (text == null) return;
+                try { BeginInvoke((Action)delegate { weatherText = text; Invalidate(); }); }
+                catch (InvalidOperationException) { }
+            });
+        }
+
+        // ---- Right-click menus ----
+        void ShowTileMenu(int index, Point screen)
+        {
+            if (index < 0 || index >= items.Count) return;
+            var item = items[index];
+            var menu = new ContextMenuStrip();
+            menu.Closed += delegate { BeginInvoke((Action)menu.Dispose); };
+            if (item.Plus) menu.Items.Add("Add a button...", null, delegate { OpenDeckSettings(); });
+            else
+            {
+                menu.Items.Add("Edit...", null, delegate { OpenDeckSettings(); });
+                var left = menu.Items.Add("Move left", null, delegate { MoveItem(index, -1); });
+                left.Enabled = index > 0;
+                var rightItem = menu.Items.Add("Move right", null, delegate { MoveItem(index, 1); });
+                rightItem.Enabled = index < items.Count - 1 && !items[index + 1].Plus;
+                if (item.Custom != null) menu.Items.Add("Remove", null, delegate { RemoveCustom(item.Custom); });
+                else menu.Items.Add("Hide", null, delegate { HideBuiltIn(item.Id); });
+            }
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("All buttons...", null, delegate { OpenDeckSettings(); });
+            AddDeckItems(menu);
+            menu.Show(screen);
+        }
+
+        void ShowDeckMenu(Point screen)
+        {
+            var menu = new ContextMenuStrip();
+            menu.Closed += delegate { BeginInvoke((Action)menu.Dispose); };
+            AddDeckItems(menu);
+            menu.Show(screen);
+        }
+
+        void AddDeckItems(ContextMenuStrip menu)
+        {
+            if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Settings...", null, delegate { OpenDeckSettings(); });
+            menu.Items.Add("Hotkeys...", null, delegate { OpenDeckSettings(); });
+            menu.Items.Add(AppSettings.DeckCollapsed ? "Expand" : "Minimize", null, delegate { ToggleCollapsed(); });
+            menu.Items.Add("Copy meeting info (troubleshooting)", null, delegate { CopyMeetingInfo(); });
+            menu.Items.Add("Open log folder", null, delegate { OpenLogFolder(); });
+            menu.Items.Add("Hide the deck", null, delegate { Close(); });
+        }
+
+        static void OpenDeckSettings()
+        {
+            if (MeetingDeck.OpenSettings != null) MeetingDeck.OpenSettings();
+        }
+
+        // Moves a button one place among the ones showing.
+        void MoveItem(int index, int step)
+        {
+            int to = index + step;
+            if (to < 0 || to >= items.Count || items[to].Plus || items[index].Plus) return;
+            var builtIn = new List<string>();
+            foreach (var a in DeckAction.All) builtIn.Add(a.Id);
+            var customIds = new List<string>();
+            foreach (var c in AppSettings.DeckCustomButtons) customIds.Add(c.Id);
+            var full = DeckLayout.Order(AppSettings.DeckOrderSaved, builtIn, customIds);
+            string key = items[index].Id, other = items[to].Id;
+            var moved = DeckLayout.Move(full, key, full.IndexOf(other) - full.IndexOf(key));
+            AppSettings.DeckOrderSaved = string.Join(",", moved.ToArray());
+            Rebuild();
+        }
+
+        void HideBuiltIn(string id)
+        {
+            var hidden = new List<string>(AppSettings.DeckHiddenButtons.Split(','));
+            hidden.RemoveAll(h => h.Length == 0 || h == id);
+            hidden.Add(id);
+            AppSettings.DeckHiddenButtons = string.Join(",", hidden.ToArray());
+            Rebuild();
+        }
+
+        void RemoveCustom(CustomButton button)
+        {
+            var all = AppSettings.DeckCustomButtons;
+            all.RemoveAll(c => c.Id == button.Id);
+            AppSettings.DeckCustomButtons = all;
+            Rebuild();
+        }
+
+        static void OpenLogFolder()
+        {
+            string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Krabbz9999 Blynclight");
+            try { System.Diagnostics.Process.Start("explorer.exe", "\"" + dir + "\""); }
+            catch (Exception ex) { Program.LogError("Opening the log folder", ex); }
+        }
+
+        // Copies what the deck can see (the Zoom and Teams windows and the meeting's buttons) so a problem can be looked into.
+        void CopyMeetingInfo()
+        {
+            IntPtr last = lastMeeting;
+            Program.Background("Meeting controls", delegate
+            {
+                var lines = new List<string> { "Meeting controls, " + Program.VersionText, "Using: " + status + (MeetingDeck.Pinned != MeetingApp.None ? " (pinned " + MeetingDeck.Pinned + ")" : ""), "", "Zoom and Teams windows:" };
+                MeetingApp appUsed = MeetingApp.None;
+                WindowFacts meeting = null;
+                try
+                {
+                    var windows = DeckNative.VisibleWindows();
+                    foreach (var w in windows)
+                    {
+                        string exe = (w.Exe ?? "").ToLowerInvariant();
+                        if (exe == "zoom.exe" || exe == "ms-teams.exe" || exe == "teams.exe")
+                            lines.Add("  " + w.Exe + " | " + w.ClassName + " | \"" + w.Title + "\" -> " + (MeetingFinder.Classify(w) == MeetingApp.None ? "not a meeting" : MeetingFinder.Classify(w).ToString()));
+                    }
+                    meeting = MeetingFinder.Pick(null, last, windows, MeetingDeck.Pinned, out appUsed);
+                }
+                catch (Exception ex) { lines.Add("  (couldn't list windows: " + ex.Message + ")"); }
+                lines.Add("");
+                lines.Add("Buttons in the meeting window:");
+                try
+                {
+                    var buttons = meeting == null ? null : MeetingUia.Buttons(meeting.Handle);
+                    if (buttons == null || buttons.Count == 0) lines.Add("  (none read)");
+                    else foreach (var b in buttons) lines.Add("  " + b.Name + (b.On.HasValue ? (b.On.Value ? "  [on]" : "  [off]") : ""));
+                }
+                catch (Exception ex) { lines.Add("  (couldn't read: " + ex.Message + ")"); }
+                string text = string.Join(Environment.NewLine, lines.ToArray());
+                try
+                {
+                    BeginInvoke((Action)delegate
+                    {
+                        try { Clipboard.SetText(text); ShowNote("Copied the meeting info."); }
+                        catch (Exception ex) { Program.LogError("Copying the meeting info", ex); ShowNote("Couldn't copy to the clipboard."); }
+                    });
+                }
+                catch (InvalidOperationException) { }
+            });
+        }
+
         // Drag the deck by its title bar.
+        protected override void OnDoubleClick(EventArgs e)
+        {
+            var at = PointToClient(Cursor.Position);
+            if (at.Y < HeaderH && !badgeRect.Contains(at)) ToggleCollapsed();
+            base.OnDoubleClick(e);
+        }
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Left && e.Y < HeaderH)
+            if (e.Button == MouseButtons.Right) ShowDeckMenu(PointToScreen(e.Location));
+            else if (e.Button == MouseButtons.Left && e.Y < HeaderH && badgeRect.Contains(e.Location)) Program.Guard("Meeting controls", BadgeClicked);
+            else if (e.Button == MouseButtons.Left && e.Y < HeaderH)
             {
                 DeckNative.ReleaseCapture();
                 DeckNative.SendMessage(Handle, WmNcLButtonDown, (IntPtr)HtCaption, IntPtr.Zero);
@@ -1095,9 +1354,81 @@ namespace Krabbz.Blynclight
                 noteTimer.Dispose();
                 flashTimer.Dispose();
                 calendarTimer.Dispose();
+                weatherTimer.Dispose();
                 countdownTimer.Dispose();
             }
             base.Dispose(disposing);
+        }
+    }
+
+    // Weather for the title bar, from Open-Meteo (free, no key): look a place up once, then read its temperature.
+    static class DeckWeatherClient
+    {
+        static string Get(string url)
+        {
+            System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
+            using (var web = new System.Net.WebClient())
+            {
+                web.Headers["User-Agent"] = "LightzCameraMute";
+                web.Encoding = Encoding.UTF8;
+                return web.DownloadString(url);
+            }
+        }
+
+        static string Text(Dictionary<string, object> d, string key)
+        {
+            object v;
+            return d.TryGetValue(key, out v) && v != null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : "";
+        }
+
+        static double Number(Dictionary<string, object> d, string key)
+        {
+            object v;
+            if (!d.TryGetValue(key, out v) || v == null) throw new InvalidOperationException("The weather service sent something unexpected.");
+            return Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // The place the user typed ("Tampa", "Tampa, FL", a ZIP code), or throws with a message to show.
+        public static DeckHeader.Place Find(string query)
+        {
+            query = (query ?? "").Trim();
+            if (query.Length == 0) throw new InvalidOperationException("Enter a city or ZIP code.");
+            string name = query.Split(',')[0].Trim();
+            string body;
+            try { body = Get("https://geocoding-api.open-meteo.com/v1/search?name=" + Uri.EscapeDataString(name) + "&count=10&language=en&format=json"); }
+            catch (System.Net.WebException) { throw new InvalidOperationException("Couldn't reach the weather service."); }
+            var root = new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(body) as Dictionary<string, object>;
+            var places = new List<DeckHeader.Place>();
+            object results;
+            if (root != null && root.TryGetValue("results", out results) && results is System.Collections.IEnumerable)
+            {
+                foreach (object o in (System.Collections.IEnumerable)results)
+                {
+                    var r = o as Dictionary<string, object>;
+                    if (r == null) continue;
+                    try
+                    {
+                        places.Add(new DeckHeader.Place { Name = Text(r, "name"), Region = Text(r, "admin1"), Country = Text(r, "country"), CountryCode = Text(r, "country_code"), Lat = Number(r, "latitude"), Lon = Number(r, "longitude") });
+                    }
+                    catch (InvalidOperationException) { }
+                }
+            }
+            var pick = DeckHeader.PickPlace(places, query);
+            if (pick == null) throw new InvalidOperationException("Couldn't find \"" + query + "\". Try City, ST or a ZIP code.");
+            return pick;
+        }
+
+        // e.g. "sun 60°F".
+        public static string Current(DeckHeader.Place place, string unit)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string url = "https://api.open-meteo.com/v1/forecast?latitude=" + place.Lat.ToString("R", inv) + "&longitude=" + place.Lon.ToString("R", inv) +
+                "&current=temperature_2m,weather_code,is_day&temperature_unit=" + (unit == "C" ? "celsius" : "fahrenheit");
+            var root = new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(Get(url)) as Dictionary<string, object>;
+            object cur;
+            var current = root != null && root.TryGetValue("current", out cur) ? cur as Dictionary<string, object> : null;
+            if (current == null) throw new InvalidOperationException("No weather right now.");
+            return DeckHeader.WeatherText((int)Number(current, "weather_code"), Number(current, "is_day") != 0, Number(current, "temperature_2m"), unit);
         }
     }
 
@@ -1115,7 +1446,7 @@ namespace Krabbz.Blynclight
         {
             WindowFacts active = null;
             foreach (var w in windows) if (w.Handle == foreground) active = w;
-            return MeetingFinder.Pick(active, last, windows, out app);
+            return MeetingFinder.Pick(active, last, windows, MeetingDeck.Pinned, out app);
         }
 
         static string RunBuiltIn(DeckAction action, IntPtr foreground, List<WindowFacts> windows, IntPtr last, IntPtr self, out IntPtr used)
@@ -1253,6 +1584,10 @@ namespace Krabbz.Blynclight
         public static IntPtr LastMeeting = IntPtr.Zero;
 
         // Set by the app: the Microsoft sign-in the calendar card reads from, and what its buttons do.
+        // The app the user chose by clicking the badge (None = follow the meeting they're in). Read by hotkeys too.
+        static volatile int pinned;
+        public static MeetingApp Pinned { get { return (MeetingApp)pinned; } set { pinned = (int)value; } }
+
         public static Func<TeamsPresence> GetPresence;
         public static Action OpenSettings, GrantCalendar;
 

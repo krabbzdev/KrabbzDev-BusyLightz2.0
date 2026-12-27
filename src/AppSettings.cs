@@ -140,6 +140,13 @@ namespace Krabbz.Blynclight
             get { return Ranged("DeckOpacity", 40, 100, 100); }
             set { SetInt("DeckOpacity", Math.Max(40, Math.Min(100, value))); }
         }
+        // Title bar: date and time, and the weather (a place saved as "label|lat|lon", unit F or C). Collapsed: only the title bar.
+        public static bool DeckClock { get { return Get("DeckClock", true); } set { Set("DeckClock", value); } }
+        public static bool DeckWeather { get { return Get("DeckWeather", false); } set { Set("DeckWeather", value); } }
+        public static string DeckWeatherPlace { get { return GetString("DeckWeatherPlace") ?? ""; } set { SetString("DeckWeatherPlace", value); } }
+        public static string DeckWeatherUnit { get { return GetString("DeckWeatherUnit") == "C" ? "C" : "F"; } set { SetString("DeckWeatherUnit", value == "C" ? "C" : "F"); } }
+        public static bool DeckCollapsed { get { return Get("DeckCollapsed", false); } set { Set("DeckCollapsed", value); } }
+        public static bool DeckPlusTile { get { return Get("DeckPlusTile", false); } set { Set("DeckPlusTile", value); } }
         // The "Up Next" card and how many "Later today" rows (0 to 6).
         public static bool DeckCalendar { get { return Get("DeckCalendar", true); } set { Set("DeckCalendar", value); } }
         public static int DeckLaterCount

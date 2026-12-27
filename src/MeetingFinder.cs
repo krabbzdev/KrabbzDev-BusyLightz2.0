@@ -47,6 +47,37 @@ namespace Krabbz.Blynclight
             return MeetingApp.None;
         }
 
+        // Like Pick, but a meeting of the app the user chose (prefer) comes first. If there is none, the normal order.
+        public static WindowFacts Pick(WindowFacts active, IntPtr last, IList<WindowFacts> windows, MeetingApp prefer, out MeetingApp app)
+        {
+            if (prefer != MeetingApp.None)
+            {
+                if (Classify(active) == prefer) { app = prefer; return active; }
+                foreach (var w in windows)
+                    if (w.Handle == last && Classify(w) == prefer) { app = prefer; return w; }
+                foreach (var w in windows)
+                    if (Classify(w) == prefer) { app = prefer; return w; }
+            }
+            return Pick(active, last, windows, out app);
+        }
+
+        // The apps that have a meeting window open right now, Zoom first.
+        public static List<MeetingApp> AppsOpen(IList<WindowFacts> windows)
+        {
+            var found = new List<MeetingApp>();
+            foreach (var w in windows) if (Classify(w) == MeetingApp.Zoom && !found.Contains(MeetingApp.Zoom)) found.Add(MeetingApp.Zoom);
+            foreach (var w in windows) if (Classify(w) == MeetingApp.Teams && !found.Contains(MeetingApp.Teams)) found.Add(MeetingApp.Teams);
+            return found;
+        }
+
+        // The app to switch to when the user clicks the badge: the other open one; None means "follow the meeting
+        // I'm in again" (when pinned and there is no other) or nothing to switch to.
+        public static MeetingApp NextApp(IList<MeetingApp> open, MeetingApp current)
+        {
+            foreach (var a in open) if (a != current) return a;
+            return MeetingApp.None;
+        }
+
         // The meeting window to use, or null. active and last may be null/zero.
         public static WindowFacts Pick(WindowFacts active, IntPtr last, IList<WindowFacts> windows, out MeetingApp app)
         {

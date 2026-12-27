@@ -226,6 +226,65 @@ namespace Krabbz.Blynclight
             Box("Color buttons by meeting state", AppSettings.DeckStateColors, v => { AppSettings.DeckStateColors = v; tray.ApplySettings(); },
                 help: "Mute turns red when you're muted and green when you're live, Camera and Share turn green, Hand turns yellow. Pick one button below to turn it off for just that one.");
 
+            Heading("Title bar", DeckGlyph);
+            Box("Show the date and time", AppSettings.DeckClock, v => { AppSettings.DeckClock = v; tray.ApplySettings(); },
+                help: "Shows today's date and the time in the deck's title bar.");
+            Box("Show the weather", AppSettings.DeckWeather, v => { AppSettings.DeckWeather = v; tray.ApplySettings(); },
+                help: "Shows the temperature for the place below in the title bar. The place you type is sent to Open-Meteo (a free weather service) to look up and to read the weather, every 15 minutes. Nothing else is sent.");
+            var place = DeckHeader.LoadPlace(AppSettings.DeckWeatherPlace);
+            var weatherPlace = new TextBox { Bounds = new Rectangle(24, y, 250, 28), Text = place == null ? "" : place.Name };
+            Add(weatherPlace);
+            var weatherFind = new ModernButton { Text = "Find", Bounds = new Rectangle(284, y - 2, 90, 32) };
+            Add(weatherFind);
+            var weatherUnit = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(384, y, 96, 30) };
+            weatherUnit.Items.AddRange(new object[] { "\u00B0F", "\u00B0C" });
+            weatherUnit.SelectedIndex = AppSettings.DeckWeatherUnit == "C" ? 1 : 0;
+            weatherUnit.SelectedIndexChanged += delegate
+            {
+                AppSettings.DeckWeatherUnit = weatherUnit.SelectedIndex == 1 ? "C" : "F";
+                tray.ApplySettings();
+            };
+            Add(weatherUnit);
+            y += 36;
+            var weatherStatus = new Label { Text = place == null ? "Type a city or ZIP code (like Tampa, FL) and press Find." : "Showing " + place.Name + ".", AutoSize = false, Bounds = new Rectangle(24, y, width - 48, 40) };
+            Add(weatherStatus);
+            Action findWeather = delegate
+            {
+                weatherFind.Enabled = false;
+                weatherStatus.Text = "Looking up...";
+                string query = weatherPlace.Text;
+                Program.Background("Weather place", delegate
+                {
+                    string result;
+                    DeckHeader.Place found = null;
+                    try { found = DeckWeatherClient.Find(query); result = "Showing " + found.Label + "."; }
+                    catch (Exception ex) { result = ex.Message; }
+                    try
+                    {
+                        BeginInvoke((Action)delegate
+                        {
+                            weatherFind.Enabled = true;
+                            weatherStatus.Text = result;
+                            if (found == null) return;
+                            AppSettings.DeckWeatherPlace = DeckHeader.SavePlace(found);
+                            AppSettings.DeckWeather = true;
+                            tray.ApplySettings();
+                        });
+                    }
+                    catch (InvalidOperationException) { }   // the Settings window was closed
+                });
+            };
+            weatherFind.Click += delegate { findWeather(); };
+            weatherPlace.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.SuppressKeyPress = true;
+                findWeather();
+            };
+            y += 44;
+            Box("Show an Add button", AppSettings.DeckPlusTile, v => { AppSettings.DeckPlusTile = v; tray.ApplySettings(); },
+                help: "Adds a last tile that opens these settings so you can add your own button.");
+
             Heading("Calendar", DeckGlyph);
             Box("Show my next meeting (Up Next)", AppSettings.DeckCalendar, v => { AppSettings.DeckCalendar = v; tray.ApplySettings(); },
                 help: "A card beside the buttons with your next meeting, a countdown and a Join button. Uses the calendar access from Meeting Alerts (read only). Declined meetings are left out.");

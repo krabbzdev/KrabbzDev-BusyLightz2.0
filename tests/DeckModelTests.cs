@@ -252,6 +252,29 @@ static class DeckModelTests
         Check("Close colours", DeckAgenda.Close(Color.FromArgb(0, 72, 254), Color.FromArgb(10, 80, 250)) && !DeckAgenda.Close(Color.White, Color.Black));
     }
 
+    static void Header()
+    {
+        var inv = new System.Globalization.CultureInfo("en-US");
+        Check("Clock text", DeckHeader.Clock(new DateTime(2026, 12, 27, 14, 4, 0), inv) == "Sun, Dec 27 \u00B7 2:04 PM");
+        Check("Clear day icon", DeckHeader.WeatherIcon(0, true) == "\u2600" && DeckHeader.WeatherIcon(0, false) == "\U0001F319");
+        Check("Rain and snow and storm icons", DeckHeader.WeatherIcon(63, true) == "\U0001F327" && DeckHeader.WeatherIcon(73, true) == "\u2744" && DeckHeader.WeatherIcon(95, true) == "\u26C8");
+        Check("Unknown code gets a thermometer", DeckHeader.WeatherIcon(1234, true) == "\U0001F321");
+        Check("Temperature rounds and shows the unit", DeckHeader.WeatherText(0, true, 59.6, "F") == "\u2600 60\u00B0F" && DeckHeader.WeatherText(3, true, 7.4, "C") == "\u2601 7\u00B0C");
+        var a = new DeckHeader.Place { Name = "Springfield", Region = "Illinois", Country = "United States", CountryCode = "US", Lat = 39.8, Lon = -89.6 };
+        var b = new DeckHeader.Place { Name = "Springfield", Region = "Missouri", Country = "United States", CountryCode = "US", Lat = 37.2, Lon = -93.3 };
+        var list = new List<DeckHeader.Place> { a, b };
+        Check("First result when no hint", DeckHeader.PickPlace(list, "Springfield") == a);
+        Check("State abbreviation picks the right one", DeckHeader.PickPlace(list, "Springfield, MO") == b);
+        Check("State name picks the right one", DeckHeader.PickPlace(list, "Springfield, missouri") == b);
+        Check("Unmatched hint keeps the first", DeckHeader.PickPlace(list, "Springfield, ZZ") == a);
+        Check("No results is null", DeckHeader.PickPlace(new List<DeckHeader.Place>(), "x") == null);
+        Check("Label", a.Label == "Springfield, Illinois, US");
+        var saved = DeckHeader.SavePlace(a);
+        var back = DeckHeader.LoadPlace(saved);
+        Check("Place round trips", back != null && back.Name == "Springfield, Illinois, US" && back.Lat == 39.8 && back.Lon == -89.6);
+        Check("Bad places are ignored", DeckHeader.LoadPlace("") == null && DeckHeader.LoadPlace("a|b|c") == null && DeckHeader.LoadPlace("a|99|0") == null && DeckHeader.LoadPlace("a|1") == null && DeckHeader.LoadPlace("|1|2") == null);
+    }
+
     static int Main()
     {
         Keys();
@@ -263,6 +286,7 @@ static class DeckModelTests
         Hotkeys();
         Layouts();
         Agenda();
+        Header();
         Console.WriteLine(failures == 0 ? "All passed." : failures + " failed.");
         return failures == 0 ? 0 : 1;
     }

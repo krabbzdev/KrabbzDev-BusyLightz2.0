@@ -52,6 +52,19 @@ static class MeetingFinderTests
         Check("A stale last handle is ignored", Pick(notepad, 99, zoomMeeting, notepad) == MeetingApp.Zoom);
         Check("Empty window list is none", Pick(null, 0) == MeetingApp.None);
 
+        MeetingApp pinnedApp;
+        var both = new List<WindowFacts> { zoomMeeting, teamsMeeting };
+        Check("Pinned Teams beats the Zoom default", MeetingFinder.Pick(notepad, IntPtr.Zero, both, MeetingApp.Teams, out pinnedApp) == teamsMeeting && pinnedApp == MeetingApp.Teams);
+        Check("Pinned Zoom is used", MeetingFinder.Pick(notepad, IntPtr.Zero, both, MeetingApp.Zoom, out pinnedApp) == zoomMeeting && pinnedApp == MeetingApp.Zoom);
+        Check("Pinned app that is not open falls back", MeetingFinder.Pick(notepad, IntPtr.Zero, new List<WindowFacts> { zoomMeeting }, MeetingApp.Teams, out pinnedApp) == zoomMeeting && pinnedApp == MeetingApp.Zoom);
+        Check("No pin is the normal order", MeetingFinder.Pick(notepad, IntPtr.Zero, both, MeetingApp.None, out pinnedApp) == zoomMeeting);
+        Check("The window you are in wins within the pinned app", MeetingFinder.Pick(teamsMeeting, IntPtr.Zero, both, MeetingApp.Teams, out pinnedApp) == teamsMeeting);
+        var open = MeetingFinder.AppsOpen(new List<WindowFacts> { teamsMeeting, zoomMeeting, zoomHome, notepad });
+        Check("Open apps are listed Zoom first", open.Count == 2 && open[0] == MeetingApp.Zoom && open[1] == MeetingApp.Teams);
+        Check("Nothing open lists nothing", MeetingFinder.AppsOpen(new List<WindowFacts> { notepad, teamsChat }).Count == 0);
+        Check("Badge switches to the other app", MeetingFinder.NextApp(open, MeetingApp.Zoom) == MeetingApp.Teams && MeetingFinder.NextApp(open, MeetingApp.Teams) == MeetingApp.Zoom);
+        Check("Only one open means no switch", MeetingFinder.NextApp(new List<MeetingApp> { MeetingApp.Zoom }, MeetingApp.Zoom) == MeetingApp.None);
+
         Console.WriteLine(failures == 0 ? "All passed." : failures + " failed.");
         return failures == 0 ? 0 : 1;
     }

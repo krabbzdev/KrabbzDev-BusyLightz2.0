@@ -432,6 +432,106 @@ namespace Krabbz.Blynclight
         }
     }
 
+    // The deck's title bar: the clock text and the weather (Open-Meteo place lookup and icon rules).
+    static class DeckHeader
+    {
+        // "Sat, Dec 27 · 2:04 PM"
+        public static string Clock(DateTime now, System.Globalization.CultureInfo culture)
+        {
+            return now.ToString("ddd, MMM d", culture) + " \u00B7 " + now.ToString("t", culture);
+        }
+
+        static readonly Dictionary<string, string> States = MakeStates();
+
+        static Dictionary<string, string> MakeStates()
+        {
+            string[] pairs = { "AL=Alabama", "AK=Alaska", "AZ=Arizona", "AR=Arkansas", "CA=California", "CO=Colorado", "CT=Connecticut", "DE=Delaware",
+                "FL=Florida", "GA=Georgia", "HI=Hawaii", "ID=Idaho", "IL=Illinois", "IN=Indiana", "IA=Iowa", "KS=Kansas", "KY=Kentucky", "LA=Louisiana",
+                "ME=Maine", "MD=Maryland", "MA=Massachusetts", "MI=Michigan", "MN=Minnesota", "MS=Mississippi", "MO=Missouri", "MT=Montana",
+                "NE=Nebraska", "NV=Nevada", "NH=New Hampshire", "NJ=New Jersey", "NM=New Mexico", "NY=New York", "NC=North Carolina",
+                "ND=North Dakota", "OH=Ohio", "OK=Oklahoma", "OR=Oregon", "PA=Pennsylvania", "RI=Rhode Island", "SC=South Carolina",
+                "SD=South Dakota", "TN=Tennessee", "TX=Texas", "UT=Utah", "VT=Vermont", "VA=Virginia", "WA=Washington", "WV=West Virginia",
+                "WI=Wisconsin", "WY=Wyoming", "DC=District of Columbia" };
+            var map = new Dictionary<string, string>();
+            foreach (string pair in pairs) { int eq = pair.IndexOf('='); map[pair.Substring(0, eq)] = pair.Substring(eq + 1); }
+            return map;
+        }
+
+        // One geocoding result: its name, region (state), country and country code, latitude and longitude.
+        public class Place
+        {
+            public string Name, Region, Country, CountryCode;
+            public double Lat, Lon;
+            public string Label
+            {
+                get
+                {
+                    var parts = new List<string>();
+                    foreach (string p in new[] { Name, Region, CountryCode }) if (!string.IsNullOrEmpty(p)) parts.Add(p);
+                    return string.Join(", ", parts.ToArray());
+                }
+            }
+        }
+
+        // The best result for "City", "City, ST", "City, Country" or a ZIP code (the first, unless a region or
+        // country in the query matches another).
+        public static Place PickPlace(IList<Place> results, string query)
+        {
+            if (results == null || results.Count == 0) return null;
+            string[] parts = (query ?? "").Split(',');
+            if (parts.Length > 1 && parts[1].Trim().Length > 0)
+            {
+                string hint = parts[1].Trim().ToLowerInvariant();
+                string state;
+                States.TryGetValue(parts[1].Trim().ToUpperInvariant(), out state);
+                state = (state ?? "").ToLowerInvariant();
+                foreach (var r in results)
+                {
+                    string region = (r.Region ?? "").ToLowerInvariant();
+                    if ((state.Length > 0 && region == state) || hint == region || hint == (r.Country ?? "").ToLowerInvariant() || hint == (r.CountryCode ?? "").ToLowerInvariant())
+                        return r;
+                }
+            }
+            return results[0];
+        }
+
+        public static string WeatherIcon(int code, bool isDay)
+        {
+            if (code == 0) return isDay ? "\u2600" : "\U0001F319";
+            if (code == 1 || code == 2) return isDay ? "\u26C5" : "\u2601";
+            if (code == 3) return "\u2601";
+            if (code == 45 || code == 48) return "\U0001F32B";
+            if (code >= 51 && code <= 57) return "\U0001F326";
+            if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return "\U0001F327";
+            if ((code >= 71 && code <= 77) || code == 85 || code == 86) return "\u2744";
+            if (code >= 95 && code <= 99) return "\u26C8";
+            return "\U0001F321";
+        }
+
+        // "\u2600 60\u00B0F"
+        public static string WeatherText(int code, bool isDay, double temperature, string unit)
+        {
+            return WeatherIcon(code, isDay) + " " + Math.Round(temperature, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "\u00B0" + (unit == "C" ? "C" : "F");
+        }
+
+        // The saved place: "label|lat|lon". null if it isn't one.
+        public static string SavePlace(Place place)
+        {
+            return place.Label.Replace("|", " ") + "|" + place.Lat.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "|" + place.Lon.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        public static Place LoadPlace(string saved)
+        {
+            if (string.IsNullOrEmpty(saved)) return null;
+            string[] f = saved.Split('|');
+            double lat, lon;
+            if (f.Length != 3 || !double.TryParse(f[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out lat)
+                || !double.TryParse(f[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out lon)) return null;
+            if (lat < -90 || lat > 90 || lon < -180 || lon > 180 || f[0].Length == 0) return null;
+            return new Place { Name = f[0], Lat = lat, Lon = lon };
+        }
+    }
+
     // One button as read from a meeting window: its name and, for toggle buttons, whether it is on.
     class UiaButton
     {
