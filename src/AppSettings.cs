@@ -161,6 +161,38 @@ namespace Krabbz.Blynclight
             get { return DeckLayout.ParseStyles(GetString("DeckStyles")); }
             set { SetString("DeckStyles", DeckLayout.SerializeStyles(value)); }
         }
+        // Replaces the deck's settings with what an old Meeting Deck settings file held (see DeckImport).
+        internal static void ApplyDeckImport(DeckImportResult r)
+        {
+            if (r.Theme != null) DeckTheme = r.Theme;
+            if (r.Size.HasValue) DeckSize = r.Size.Value;
+            if (r.Opacity.HasValue) DeckOpacity = r.Opacity.Value;
+            if (r.StateColors.HasValue) DeckStateColors = r.StateColors.Value;
+            if (r.Collapsed.HasValue) DeckCollapsed = r.Collapsed.Value;
+            if (r.PlusTile.HasValue) DeckPlusTile = r.PlusTile.Value;
+            if (r.Clock.HasValue) DeckClock = r.Clock.Value;
+            if (r.Weather.HasValue && r.WeatherPlace != null) DeckWeather = r.Weather.Value;
+            if (r.WeatherPlace != null) DeckWeatherPlace = r.WeatherPlace;
+            if (r.WeatherUnit != null) DeckWeatherUnit = r.WeatherUnit;
+            if (r.Calendar.HasValue) DeckCalendar = r.Calendar.Value;
+            if (r.LaterCount.HasValue) DeckLaterCount = r.LaterCount.Value;
+            if (r.Position.HasValue) DeckPosition = r.Position.Value;
+            // The old deck coloured only the buttons you picked a colour for; keep that look.
+            DeckColorful = false;
+            DeckOrderSaved = string.Join(",", r.Order.ToArray());
+            DeckHiddenButtons = string.Join(",", r.Hidden.ToArray());
+            DeckStyles = r.Styles;
+            DeckCustomButtons = r.Customs;
+            DeckHotkeysSaved = DeckHotkeys.Save(MergeHotkeys(r.Hotkeys));
+        }
+
+        static Dictionary<string, string[]> MergeHotkeys(Dictionary<string, string[]> changed)
+        {
+            var all = DeckHotkeys.Defaults();
+            foreach (var pair in changed) all[pair.Key] = pair.Value;
+            return all;
+        }
+
         // Hotkeys the user changed (see DeckHotkeys.Save). Empty means all defaults.
         public static string DeckHotkeysSaved
         {

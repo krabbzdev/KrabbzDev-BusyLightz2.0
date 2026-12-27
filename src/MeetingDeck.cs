@@ -1536,8 +1536,11 @@ namespace Krabbz.Blynclight
         public static void Trigger(string id, Control ui, Action<string> report)
         {
             var action = DeckAction.ById(id);
-            if (action == null) return;
-            if (action.Confirm)
+            CustomButton custom = null;
+            if (action == null && id.StartsWith("c:"))
+                foreach (var c in AppSettings.DeckCustomButtons) if ("c:" + c.Id == id) custom = c;
+            if (action == null && custom == null) return;
+            if (action != null && action.Confirm)
             {
                 int now = Environment.TickCount;
                 if (armedId != id || now - armedAt > ConfirmMs)
@@ -1553,7 +1556,7 @@ namespace Krabbz.Blynclight
             IntPtr foreground = DeckNative.GetForegroundWindow();
             var windows = DeckNative.VisibleWindows();
             IntPtr last = MeetingDeck.LastMeeting;
-            var item = new DeckItem { Action = action };
+            var item = new DeckItem { Action = action, Custom = custom };
             Program.Background("Meeting controls hotkey", delegate
             {
                 string problem = null;

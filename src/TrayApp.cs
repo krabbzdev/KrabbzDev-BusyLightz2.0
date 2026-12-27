@@ -1103,24 +1103,28 @@ namespace Krabbz.Blynclight
                 if (AppSettings.MeetingControls != MeetingControlsMode.Off)
                 {
                     bool k2 = K2Connected && !AppSettings.K2Disabled;
+                    // Every hotkey as (button, name for messages, combo): the built-in buttons, then the user's own.
+                    var wanted = new List<string[]>();
                     var all = DeckHotkeys.Load(AppSettings.DeckHotkeysSaved);
                     foreach (string button in DeckHotkeys.Ids)
+                        foreach (string combo in all[button]) wanted.Add(new[] { button, DeckHotkeys.Label(button), combo });
+                    foreach (var custom in AppSettings.DeckCustomButtons)
+                        foreach (string combo in custom.HotkeyList()) wanted.Add(new[] { "c:" + custom.Id, custom.Label, combo });
+                    var taken = new List<string>();
+                    foreach (var entry in wanted)
                     {
-                        foreach (string combo in all[button])
-                        {
-                            // The K2 key sends F13 and F14 and uses them itself.
-                            if (k2 && (combo == "f13" || combo == "f14"))
-                            {
-                                problems.Add(DeckHotkeys.Pretty(combo) + " (" + DeckHotkeys.Label(button) + ") is used by your K2 key");
-                                continue;
-                            }
-                            uint flags, vk;
-                            string error;
-                            if (!DeckHotkeys.ToRegister(combo, out flags, out vk, out error)) { problems.Add(error); continue; }
-                            int id = DeckHotkeyBase + deckHotkeyButtons.Count;
-                            if (RegisterHotKey(messages.Handle, id, flags | MOD_NOREPEAT, vk)) deckHotkeyButtons.Add(button);
-                            else problems.Add(DeckHotkeys.Pretty(combo) + " (" + DeckHotkeys.Label(button) + ") is already used by another program");
-                        }
+                        string button = entry[0], name = entry[1], combo = entry[2];
+                        string pretty = DeckHotkeys.Pretty(combo) + " (" + name + ")";
+                        if (taken.Contains(combo)) { problems.Add(pretty + " is already set for another button"); continue; }
+                        taken.Add(combo);
+                        // The K2 key sends F13 and F14 and uses them itself.
+                        if (k2 && (combo == "f13" || combo == "f14")) { problems.Add(pretty + " is used by your K2 key"); continue; }
+                        uint flags, vk;
+                        string error;
+                        if (!DeckHotkeys.ToRegister(combo, out flags, out vk, out error)) { problems.Add(error); continue; }
+                        int id = DeckHotkeyBase + deckHotkeyButtons.Count;
+                        if (RegisterHotKey(messages.Handle, id, flags | MOD_NOREPEAT, vk)) deckHotkeyButtons.Add(button);
+                        else problems.Add(pretty + " is already used by another program");
                     }
                 }
                 DeckHotkeyProblems = string.Join("; ", problems.ToArray());

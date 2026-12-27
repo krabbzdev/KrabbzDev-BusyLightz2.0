@@ -20,6 +20,7 @@ namespace Krabbz.Blynclight
         readonly TextBox label = new TextBox { MaxLength = 24 };
         readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         readonly TextBox target = new TextBox();
+        readonly TextBox hotkey = new TextBox();
         readonly Button browse = new Button { Text = "Browse..." };
         readonly Label hint = new Label { AutoSize = false };
         readonly Label problem = new Label { AutoSize = false, ForeColor = Color.Firebrick };
@@ -33,7 +34,7 @@ namespace Krabbz.Blynclight
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
             Font = new Font("Segoe UI", 10);
-            ClientSize = new Size(460, 300);
+            ClientSize = new Size(460, 350);
 
             Controls.Add(new Label { Text = "Icon", AutoSize = true, Location = new Point(20, 24) });
             icon.Bounds = new Rectangle(120, 18, 90, 32);
@@ -61,20 +62,26 @@ namespace Krabbz.Blynclight
             browse.Click += delegate { Browse(); };
             Controls.Add(browse);
 
-            hint.Bounds = new Rectangle(120, 180, 320, 50);
+            hint.Bounds = new Rectangle(120, 180, 320, 40);
             Controls.Add(hint);
-            problem.Bounds = new Rectangle(20, 236, 420, 24);
+            Controls.Add(new Label { Text = "Hotkey", AutoSize = true, Location = new Point(20, 232) });
+            hotkey.Bounds = new Rectangle(120, 228, 320, 28);
+            hotkey.Text = DeckHotkeys.PrettyList(button.HotkeyList());
+            Controls.Add(hotkey);
+            var hotkeyHint = new Label { Text = "Optional. Works from any program, like Ctrl+Alt+X or F21.", AutoSize = false, Bounds = new Rectangle(120, 258, 320, 22) };
+            Controls.Add(hotkeyHint);
+            problem.Bounds = new Rectangle(20, 284, 420, 24);
             Controls.Add(problem);
 
-            var save = new Button { Text = "OK", Bounds = new Rectangle(240, 258, 96, 32) };
+            var save = new Button { Text = "OK", Bounds = new Rectangle(240, 308, 96, 32) };
             save.Click += delegate { TrySave(); };
-            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Bounds = new Rectangle(344, 258, 96, 32) };
+            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Bounds = new Rectangle(344, 308, 96, 32) };
             Controls.Add(save);
             Controls.Add(cancel);
             AcceptButton = save;
             CancelButton = cancel;
             UpdateHint();
-            Load += delegate { Theme.Apply(this); hint.ForeColor = Theme.Muted; };
+            Load += delegate { Theme.Apply(this); hint.ForeColor = Theme.Muted; hotkeyHint.ForeColor = Theme.Muted; };
         }
 
         string SelectedKind { get { return CustomButton.Kinds[Math.Max(0, kind.SelectedIndex)]; } }
@@ -104,6 +111,7 @@ namespace Krabbz.Blynclight
                 Label = label.Text.Trim(),
                 Kind = SelectedKind,
                 Target = target.Text.Trim(),
+                Hotkeys = hotkey.Text.Trim(),
             };
             string wrong = made.Problem();
             if (wrong != null) { problem.Text = wrong; return; }
@@ -111,6 +119,9 @@ namespace Krabbz.Blynclight
             button.Label = made.Label;
             button.Kind = made.Kind;
             button.Target = made.Target;
+            string error;
+            var list = DeckHotkeys.ParseList(made.Hotkeys, out error);
+            button.Hotkeys = list == null ? "" : string.Join(", ", list);
             DialogResult = DialogResult.OK;
         }
     }

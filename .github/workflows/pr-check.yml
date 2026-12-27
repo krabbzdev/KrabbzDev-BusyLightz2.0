@@ -61,6 +61,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'DeckModel tests did not compile.' }
           & .\tests\DeckModelTests.exe
           if ($LASTEXITCODE -ne 0) { throw 'DeckModel tests failed.' }
+          & $csc /nologo /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /out:tests\DeckImportTests.exe tests\DeckImportTests.cs src\DeckImport.cs src\DeckModel.cs
+          if ($LASTEXITCODE -ne 0) { throw 'DeckImport tests did not compile.' }
+          & .\tests\DeckImportTests.exe
+          if ($LASTEXITCODE -ne 0) { throw 'DeckImport tests failed.' }
 
       # Opens the real deck on the runner's desktop, checks it is showing and on a screen, and saves pictures of it.
       # Built into the whole app (all of src) so it uses the real code; /main picks the test's entry point.

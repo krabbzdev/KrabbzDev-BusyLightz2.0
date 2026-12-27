@@ -185,6 +185,16 @@ namespace Krabbz.Blynclight
             Add(showNowButton);
             y += 36 + RowGap;
 
+            // Brings over the settings of the old Meeting Deck app (buttons, colors, hotkeys, weather place), if it was used here.
+            string oldFile = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MeetingDeck", "settings.json");
+            if (System.IO.File.Exists(oldFile))
+            {
+                var importButton = new ModernButton { Text = "Import my Meeting Deck settings", Bounds = new Rectangle(24, y, 260, 36) };
+                importButton.Click += delegate { ImportOldDeck(oldFile); };
+                Add(importButton);
+                y += 36 + RowGap;
+            }
+
             Heading("Look", DeckGlyph);
             var sizeLabel = new Label { Text = "Size", AutoSize = true, Location = new Point(24, y + 4) };
             Add(sizeLabel);
@@ -417,9 +427,9 @@ namespace Krabbz.Blynclight
             y += 32 + RowGap;
 
             Heading("Your own buttons", DeckGlyph);
-            var customHelp = new Label { Text = "Open an app, file, folder or website, or send keys. Up to " + CustomButton.Max + ".", AutoSize = false, Bounds = new Rectangle(24, y, width - 48, 22) };
+            var customHelp = new Label { Text = "Open an app, file, folder or website, or send keys, with an optional hotkey. Up to " + CustomButton.Max + ".", AutoSize = false, Bounds = new Rectangle(24, y, width - 48, 40) };
             Add(customHelp);
-            y += 28;
+            y += 44;
             customList.Bounds = new Rectangle(24, y, 330, 150);
             customList.DoubleClick += delegate { EditCustomButton(); };
             customList.SelectedIndexChanged += delegate { UpdateCustomButtons(); };
@@ -1627,6 +1637,50 @@ namespace Krabbz.Blynclight
             tray.ApplySettings();
         }
 
+        // Reads the old Meeting Deck's settings file and, if the user agrees, makes them the deck's settings.
+        void ImportOldDeck(string file)
+        {
+            DeckImportResult result;
+            try { result = DeckImport.Read(System.IO.File.ReadAllText(file)); }
+            catch (Exception ex)
+            {
+                Program.LogError("Importing Meeting Deck settings", ex);
+                MessageBox.Show(this, "Couldn't read the Meeting Deck settings file: " + ex.Message, "Meeting Controls", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (result.Customs.Count == 0 && result.Order.Count == 0 && result.Styles.Count == 0 && result.Notes.Count > 0 && result.Theme == null)
+            {
+                MessageBox.Show(this, string.Join("\r\n", result.Notes.ToArray()), "Meeting Controls", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            string summary = "This replaces your current Meeting Controls look, buttons and hotkeys with the ones from your Meeting Deck app: " +
+                result.Customs.Count + " of your own buttons, " + result.Styles.Count + " customized buttons, " + result.Hotkeys.Count + " changed hotkeys.";
+            if (result.Notes.Count > 0) summary += "\r\n\r\nNot brought over:\r\n- " + string.Join("\r\n- ", result.Notes.ToArray());
+            summary += "\r\n\r\nContinue?";
+            if (MessageBox.Show(this, summary, "Import Meeting Deck settings", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try
+            {
+                AppSettings.ApplyDeckImport(result);
+                tray.ApplySettings();
+            }
+            catch (Exception ex)
+            {
+                Program.LogError("Importing Meeting Deck settings", ex);
+                MessageBox.Show(this, "Couldn't save the imported settings: " + ex.Message, "Meeting Controls", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            MessageBox.Show(this, "Imported. Close and reopen Settings to see the new values on this page. The deck already has them.", "Meeting Controls", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        // True (after saying so) if two buttons now share a hotkey, so the change is not kept.
+        bool WarnHotkeyClash()
+        {
+            string clash = DeckHotkeys.ClashAll(DeckHotkeys.Load(AppSettings.DeckHotkeysSaved), customButtons);
+            if (clash == null) return false;
+            MessageBox.Show(this, clash + "\r\n\r\nThe button was not saved. Pick a different hotkey.", "Meeting Controls", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return true;
+        }
+
         void SaveCustomButtons()
         {
             AppSettings.DeckCustomButtons = customButtons;
@@ -1657,6 +1711,7 @@ namespace Krabbz.Blynclight
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 customButtons.Add(made);
+                if (WarnHotkeyClash()) { customButtons.Remove(made); return; }
                 SaveCustomButtons();
                 RefreshCustomList();
                 customList.SelectedIndex = customButtons.Count - 1;
@@ -1669,11 +1724,13 @@ namespace Krabbz.Blynclight
             if (i < 0 || i >= customButtons.Count) return;
             // Edit a copy, so Cancel leaves the button as it was.
             var original = customButtons[i];
-            var copy = new CustomButton { Id = original.Id, Icon = original.Icon, Label = original.Label, Kind = original.Kind, Target = original.Target };
+            var copy = new CustomButton { Id = original.Id, Icon = original.Icon, Label = original.Label, Kind = original.Kind, Target = original.Target, Hotkeys = original.Hotkeys };
             using (var dialog = new CustomButtonDialog(copy))
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                var before = customButtons[i];
                 customButtons[i] = copy;
+                if (WarnHotkeyClash()) { customButtons[i] = before; return; }
                 SaveCustomButtons();
                 RefreshCustomList();
             }

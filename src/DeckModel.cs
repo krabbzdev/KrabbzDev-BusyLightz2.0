@@ -210,6 +210,29 @@ namespace Krabbz.Blynclight
             return string.Join(";", parts.ToArray());
         }
 
+        // Like Clash, with the user's own buttons too. Returns a message, or null if there is none.
+        public static string ClashAll(Dictionary<string, string[]> builtIn, IList<CustomButton> customs)
+        {
+            string first = Clash(builtIn);
+            if (first != null) return first;
+            var owner = new Dictionary<string, string>();
+            foreach (string id in Ids)
+            {
+                string[] combos;
+                if (builtIn.TryGetValue(id, out combos)) foreach (string c in combos) owner[c] = Label(id);
+            }
+            foreach (var b in customs)
+            {
+                foreach (string c in b.HotkeyList())
+                {
+                    string other;
+                    if (owner.TryGetValue(c, out other)) return Pretty(c) + " is set for both " + other + " and " + b.Label + ".";
+                    owner[c] = b.Label;
+                }
+            }
+            return null;
+        }
+
         // The first combo used by two different buttons, as a message, or null if there is none.
         public static string Clash(Dictionary<string, string[]> all)
         {
@@ -634,13 +657,14 @@ namespace Krabbz.Blynclight
     // A button the user added: opens something, or sends keys.
     class CustomButton
     {
-        public const int Max = 12;
+        public const int Max = 16;
         public const string Open = "open", Url = "url", Keys = "keys", MeetingKeys = "meeting_keys";
         public static readonly string[] Kinds = { Open, Url, Keys, MeetingKeys };
 
         static readonly Regex UrlOk = new Regex(@"^(https?://|mailto:|ms-[\w-]+:|msteams:|zoommtg:|tel:)", RegexOptions.IgnoreCase);
 
         public string Id, Icon, Label, Kind, Target;
+        public string Hotkeys = "";   // optional system-wide hotkeys, like "ctrl+alt+x, f21"
 
         public static string KindText(string kind)
         {
@@ -668,7 +692,19 @@ namespace Krabbz.Blynclight
                 string error;
                 if (KeyParser.Parse(t, out error) == null) return error;
             }
+            if (!string.IsNullOrEmpty(Hotkeys))
+            {
+                string error;
+                if (DeckHotkeys.ParseList(Hotkeys, out error) == null) return "Hotkey: " + error;
+            }
             return null;
+        }
+
+        // The hotkeys as a clean list (empty if none or unusable).
+        public string[] HotkeyList()
+        {
+            string error;
+            return DeckHotkeys.ParseList(Hotkeys, out error) ?? new string[0];
         }
 
         static string Clean(string text, int max)
@@ -686,7 +722,7 @@ namespace Krabbz.Blynclight
             var sb = new StringBuilder();
             foreach (var b in buttons)
                 sb.Append(Clean(b.Id, 16)).Append('\t').Append(Clean(b.Icon, 8)).Append('\t').Append(Clean(b.Label, 24)).Append('\t')
-                  .Append(Clean(b.Kind, 16)).Append('\t').Append(Clean(b.Target, 1000)).Append('\n');
+                  .Append(Clean(b.Kind, 16)).Append('\t').Append(Clean(b.Target, 1000)).Append('\t').Append(Clean(b.Hotkeys, 80)).Append('\n');
             return sb.ToString();
         }
 
@@ -698,8 +734,8 @@ namespace Krabbz.Blynclight
             foreach (string line in text.Split('\n'))
             {
                 string[] f = line.Split('\t');
-                if (f.Length != 5) continue;
-                var b = new CustomButton { Id = f[0], Icon = f[1].Length == 0 ? "\u2B50" : f[1], Label = f[2], Kind = f[3], Target = f[4] };
+                if (f.Length != 5 && f.Length != 6) continue;   // 5: saved before buttons had hotkeys
+                var b = new CustomButton { Id = f[0], Icon = f[1].Length == 0 ? "\u2B50" : f[1], Label = f[2], Kind = f[3], Target = f[4], Hotkeys = f.Length == 6 ? f[5] : "" };
                 if (b.Id.Length == 0) b.Id = NewId();
                 if (b.Problem() == null && list.Count < Max) list.Add(b);
             }

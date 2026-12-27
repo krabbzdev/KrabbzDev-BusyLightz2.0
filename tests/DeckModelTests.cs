@@ -275,6 +275,26 @@ static class DeckModelTests
         Check("Bad places are ignored", DeckHeader.LoadPlace("") == null && DeckHeader.LoadPlace("a|b|c") == null && DeckHeader.LoadPlace("a|99|0") == null && DeckHeader.LoadPlace("a|1") == null && DeckHeader.LoadPlace("|1|2") == null);
     }
 
+    static void CustomHotkeys()
+    {
+        var b = new CustomButton { Id = "x1", Icon = "*", Label = "Notes", Kind = CustomButton.Url, Target = "https://example.com", Hotkeys = "Ctrl+Alt+X, F21" };
+        Check("A custom button with hotkeys is fine", b.Problem() == null && b.HotkeyList().Length == 2 && b.HotkeyList()[0] == "ctrl+alt+x");
+        var back = CustomButton.Deserialize(CustomButton.Serialize(new List<CustomButton> { b }));
+        Check("Hotkeys round trip", back.Count == 1 && back[0].HotkeyList().Length == 2 && back[0].HotkeyList()[1] == "f21");
+        var old = CustomButton.Deserialize("id1\t*\tOld\turl\thttps://example.com\n");
+        Check("Buttons saved before hotkeys still load", old.Count == 1 && old[0].Hotkeys == "" && old[0].HotkeyList().Length == 0);
+        var bad = new CustomButton { Id = "x2", Icon = "*", Label = "Bad", Kind = CustomButton.Url, Target = "https://example.com", Hotkeys = "banana" };
+        Check("A bad hotkey is a problem", bad.Problem() != null && bad.Problem().StartsWith("Hotkey"));
+        Check("A reserved hotkey is a problem", new CustomButton { Id = "x3", Icon = "*", Label = "R", Kind = CustomButton.Url, Target = "https://example.com", Hotkeys = "alt+r" }.Problem() != null);
+        Check("No clash with the defaults", DeckHotkeys.ClashAll(DeckHotkeys.Defaults(), new List<CustomButton> { b }) == null);
+        var clash = new CustomButton { Id = "x4", Icon = "*", Label = "Mine", Kind = CustomButton.Url, Target = "https://example.com", Hotkeys = "f13" };
+        string msg = DeckHotkeys.ClashAll(DeckHotkeys.Defaults(), new List<CustomButton> { clash });
+        Check("A custom hotkey that matches a built-in is reported", msg != null && msg.Contains("Mute") && msg.Contains("Mine"));
+        var twin = new CustomButton { Id = "x5", Icon = "*", Label = "Twin", Kind = CustomButton.Url, Target = "https://example.com", Hotkeys = "ctrl+alt+x" };
+        Check("Two custom buttons can't share one", DeckHotkeys.ClashAll(DeckHotkeys.Defaults(), new List<CustomButton> { b, twin }) != null);
+        Check("Sixteen custom buttons are allowed", CustomButton.Max == 16);
+    }
+
     static int Main()
     {
         Keys();
@@ -287,6 +307,7 @@ static class DeckModelTests
         Layouts();
         Agenda();
         Header();
+        CustomHotkeys();
         Console.WriteLine(failures == 0 ? "All passed." : failures + " failed.");
         return failures == 0 ? 0 : 1;
     }
