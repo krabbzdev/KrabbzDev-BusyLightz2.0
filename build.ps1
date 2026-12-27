@@ -86,8 +86,9 @@ if (-not (Test-Path $icon)) { New-AppIcon $icon }
 # Stamp the version and build date into the exe; the app shows them in its window and tray menu.
 @"
 using System.Reflection;
-[assembly: AssemblyTitle("KrabbzDev-BusyLightz2.0")]
-[assembly: AssemblyProduct("KrabbzDev-BusyLightz2.0")]
+[assembly: AssemblyTitle("Lightz, Camera, Mute!")]
+[assembly: AssemblyProduct("Lightz, Camera, Mute!")]
+[assembly: AssemblyCompany("KrabbzDev")]
 [assembly: AssemblyVersion("$Version.0")]
 [assembly: AssemblyFileVersion("$Version.0")]
 [assembly: AssemblyInformationalVersion("$Version")]
