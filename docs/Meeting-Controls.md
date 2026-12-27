@@ -1,12 +1,12 @@
 # Meeting Controls
 
-A small always-on-top deck of buttons for your Zoom or Teams meeting: **Mute**, **Camera**, **Hand**, **Share** and **Leave**. It replaces the separate Meeting Deck app.
+A small always-on-top deck of buttons for your Zoom or Teams meeting: **Mute**, **Camera**, **Hand**, **Share**, **Chat**, **People**, **Thumbs Up** and **Leave**. It replaces the separate Meeting Deck app.
 
 Clicking a button finds your meeting (even when it's behind other windows), sends that app's own keyboard shortcut, and puts you back in the window you were using. The deck never takes the keyboard from what you're typing. **Leave** needs a second click within 3 seconds, so you can't hang up by accident. The top shows **Zoom**, **Teams** or **No meeting**. Drag it by its title bar; the ✕ closes it.
 
 ## Turning it on
 
-**Settings > Calls > Meeting controls** has three choices:
+**Settings > Calls > Meeting controls** has three choices (and **Customize the deck...** just below it, see Customizing):
 
 - **Manual (the default):** while your microphone is in use, a **Pop out meeting controls** link shows in the main window, in the row above the status buttons. Click it to open the deck.
 - **Auto:** the deck opens when your microphone turns on and closes when it turns off.
@@ -22,8 +22,25 @@ Clicking a button finds your meeting (even when it's behind other windows), send
 | Camera | Alt+V | Ctrl+Shift+O |
 | Hand | Alt+Y | Ctrl+Shift+K |
 | Share | Alt+S | Ctrl+Shift+E |
+| Chat | Alt+H | presses Teams' Chat button |
+| People | Alt+U | presses Teams' People button |
+| Thumbs Up | Alt+Shift+5 | presses React, then Like |
 | Leave | Alt+Q | Ctrl+Shift+H |
 
 Zoom's shortcuts have to be on in Zoom (Settings > Keyboard shortcuts). If no meeting is found, or its window can't be brought forward, nothing is sent and the deck says so.
 
-Not in this version yet: Chat, People and Thumbs Up, the tile colors that show when you're muted, and custom buttons.
+## Colors that show your state
+
+Mute turns red when you're muted and green when your mic is live. Camera and Share turn green when on, and Hand turns yellow when your hand is up. The app reads this from the meeting window's own buttons every couple of seconds. If it can't tell, the tile keeps its normal color and still sends the shortcut.
+
+## Customizing
+
+**Settings > Calls > Customize the deck...** lets you:
+
+- **Pick the colors:** Match the app (follows Light or Dark, the default), ShowTech Blue, Midnight, Teams Purple, Graphite, Light or High Contrast.
+- **Hide buttons** you don't use.
+- **Add your own buttons** (up to 12): open an app, file or folder, open a website, send keys to the window you're in, or send keys to the meeting.
+
+The deck remembers where you drag it.
+
+Not in this version: a system-wide hotkey for each button (the app's own Alt+R and Alt+G still work), reordering buttons, per-button colors and size presets.

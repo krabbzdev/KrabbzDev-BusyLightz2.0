@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Drawing;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -112,6 +114,36 @@ namespace Krabbz.Blynclight
         {
             get { return (MeetingControlsMode)Ranged("MeetingControls", 0, 2, (int)MeetingControlsMode.Manual); }
             set { SetInt("MeetingControls", (int)value); }
+        }
+        // The deck's colours: a name from DeckThemes.Names (Match BusyLightz unless changed).
+        public static string DeckTheme
+        {
+            get { return DeckThemes.Valid(GetString("DeckTheme")); }
+            set { SetString("DeckTheme", DeckThemes.Valid(value)); }
+        }
+        // Built-in deck buttons the user hid, as ids joined by commas.
+        public static string DeckHiddenButtons
+        {
+            get { return GetString("DeckHidden") ?? ""; }
+            set { SetString("DeckHidden", value); }
+        }
+        // The buttons the user added to the deck (see CustomButton.Serialize).
+        internal static List<CustomButton> DeckCustomButtons
+        {
+            get { return CustomButton.Deserialize(GetString("DeckCustomButtons")); }
+            set { SetString("DeckCustomButtons", CustomButton.Serialize(value)); }
+        }
+        // Where the user left the deck, "x,y", or null if never moved.
+        public static Point? DeckPosition
+        {
+            get
+            {
+                string[] parts = (GetString("DeckPosition") ?? "").Split(',');
+                int x, y;
+                if (parts.Length == 2 && int.TryParse(parts[0], out x) && int.TryParse(parts[1], out y)) return new Point(x, y);
+                return null;
+            }
+            set { SetString("DeckPosition", value.HasValue ? value.Value.X + "," + value.Value.Y : ""); }
         }
         // Light brightness, in percent: 5 to 100.
         public const int MinBrightness = 5;

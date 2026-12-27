@@ -1,0 +1,305 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Krabbz.Blynclight
+{
+    // The deck's data and rules with no Windows calls in them, so they are unit tested (tests/DeckModelTests.cs):
+    // keyboard shortcuts, the meeting's mute/camera/hand/share state, custom buttons, and the colour themes.
+
+    // A keyboard shortcut: modifier virtual-key codes, then the key.
+    class KeyCombo
+    {
+        public readonly byte[] Modifiers;
+        public readonly byte Key;
+        public KeyCombo(byte key, params byte[] modifiers) { Key = key; Modifiers = modifiers; }
+    }
+
+    static class KeyParser
+    {
+        static readonly Dictionary<string, byte> Modifiers = new Dictionary<string, byte>
+        {
+            { "ctrl", 0x11 }, { "shift", 0x10 }, { "alt", 0x12 }, { "win", 0x5B },
+        };
+
+        static readonly Dictionary<string, byte> Named = new Dictionary<string, byte>
+        {
+            { "space", 0x20 }, { "pageup", 0x21 }, { "pagedown", 0x22 }, { "end", 0x23 }, { "home", 0x24 },
+            { "left", 0x25 }, { "up", 0x26 }, { "right", 0x27 }, { "down", 0x28 }, { "insert", 0x2D }, { "delete", 0x2E },
+            { "enter", 0x0D }, { "tab", 0x09 }, { "esc", 0x1B }, { "escape", 0x1B },
+        };
+
+        // "ctrl+shift+k" -> a KeyCombo. On failure returns null and says why in error.
+        public static KeyCombo Parse(string text, out string error)
+        {
+            error = null;
+            if (text == null || text.Trim().Length == 0) { error = "Enter the keys to send, like Ctrl+Shift+S."; return null; }
+            string[] parts = text.ToLowerInvariant().Replace(" ", "").Split('+');
+            foreach (string part in parts)
+                if (part.Length == 0) { error = "Keys are joined with +, like Ctrl+Shift+S."; return null; }
+            var mods = new List<byte>();
+            for (int i = 0; i < parts.Length - 1; i++)
+            {
+                byte vk;
+                if (!Modifiers.TryGetValue(parts[i], out vk)) { error = "Unknown modifier \"" + parts[i] + "\". Use Ctrl, Shift, Alt or Win."; return null; }
+                if (mods.Contains(vk)) { error = "\"" + parts[i] + "\" is listed twice."; return null; }
+                mods.Add(vk);
+            }
+            string key = parts[parts.Length - 1];
+            byte code;
+            int fn;
+            if (key.Length == 1 && ((key[0] >= 'a' && key[0] <= 'z') || (key[0] >= '0' && key[0] <= '9'))) code = (byte)char.ToUpperInvariant(key[0]);
+            else if (key.Length >= 2 && key[0] == 'f' && int.TryParse(key.Substring(1), out fn) && fn >= 1 && fn <= 24) code = (byte)(0x70 + fn - 1);
+            else if (!Named.TryGetValue(key, out code)) { error = "Unknown key \"" + key + "\"."; return null; }
+            return new KeyCombo(code, mods.ToArray());
+        }
+    }
+
+    // One button as read from a meeting window: its name and, for toggle buttons, whether it is on.
+    class UiaButton
+    {
+        public string Name;
+        public bool? On;
+        public UiaButton(string name, bool? on) { Name = name; On = on; }
+    }
+
+    // Mute / camera / hand / share, as far as they can be told from the meeting window's buttons. null = can't tell.
+    // Zoom names its buttons after what a click would do ("Unmute", "Start Video"). Teams names them "Mic",
+    // "Camera", "Share" and marks them pressed or not.
+    class MeetingState
+    {
+        public bool? Muted, CameraOn, HandUp, Sharing;
+
+        public bool Known { get { return Muted.HasValue || CameraOn.HasValue || HandUp.HasValue || Sharing.HasValue; } }
+
+        // Keeps older values where this reading couldn't tell (stops colours flickering).
+        public MeetingState MergedOver(MeetingState older)
+        {
+            if (older == null) return this;
+            return new MeetingState
+            {
+                Muted = Muted ?? older.Muted,
+                CameraOn = CameraOn ?? older.CameraOn,
+                HandUp = HandUp ?? older.HandUp,
+                Sharing = Sharing ?? older.Sharing,
+            };
+        }
+
+        // 'Mic (Ctrl+Shift+M)' -> 'mic'; 'Camera, off' -> 'camera'.
+        static string Base(string name)
+        {
+            string n = name.Trim().ToLowerInvariant();
+            int cut = n.IndexOfAny(new[] { '(', ',' });
+            return (cut >= 0 ? n.Substring(0, cut) : n).Trim();
+        }
+
+        static bool Has(List<string> names, params string[] phrases)
+        {
+            foreach (string n in names) foreach (string p in phrases) if (n.Contains(p)) return true;
+            return false;
+        }
+
+        public static MeetingState Parse(IList<UiaButton> buttons)
+        {
+            var state = new MeetingState();
+            var n = new List<string>();
+            if (buttons != null)
+                foreach (var b in buttons) if (b != null && !string.IsNullOrEmpty(b.Name)) n.Add(b.Name.ToLowerInvariant());
+            if (n.Count == 0) return state;
+
+            // Names that say what a click would do (Zoom, older Teams).
+            if (Has(n, "unmute")) state.Muted = true;
+            else
+            {
+                foreach (string x in n)
+                    if (x.Contains("mute") && !x.Contains("mute all") && !x.Contains("mute others") && !x.Contains("unmute")) { state.Muted = false; break; }
+            }
+            if (Has(n, "stop video", "stop my video", "turn camera off", "turn off camera", "stop camera")) state.CameraOn = true;
+            else if (Has(n, "start video", "start my video", "turn camera on", "turn on camera", "start camera")) state.CameraOn = false;
+            if (Has(n, "lower hand", "lower your hand")) state.HandUp = true;
+            else if (Has(n, "raise hand", "raise your hand")) state.HandUp = false;
+            if (Has(n, "stop share", "stop sharing", "stop presenting")) state.Sharing = true;
+
+            // Pressed / not pressed toggle buttons (new Teams: "Mic", "Camera", "Share").
+            foreach (var b in buttons)
+            {
+                if (b == null || !b.On.HasValue || string.IsNullOrEmpty(b.Name)) continue;
+                string name = Base(b.Name);
+                bool on = b.On.Value;
+                if ((name == "mic" || name == "microphone") && !state.Muted.HasValue) state.Muted = !on;
+                else if ((name == "camera" || name == "video") && !state.CameraOn.HasValue) state.CameraOn = on;
+                else if ((name == "raise" || name == "raise hand" || name == "hand") && !state.HandUp.HasValue) state.HandUp = on;
+                else if ((name == "share" || name == "share content" || name == "share screen" || name == "present") && !state.Sharing.HasValue) state.Sharing = on;
+            }
+            if (!state.Sharing.HasValue && Has(n, "share", "present")) state.Sharing = false;
+            return state;
+        }
+    }
+
+    // Matching a button's name when pressing it by name.
+    static class ButtonName
+    {
+        // "Chat" matches "Chat", "Chat (Ctrl+Shift+2)" and "Chat, 3 unread", but not "Chat with everyone".
+        // loose (menu items like Like or Love): any name containing the word.
+        public static bool Matches(string name, string want, bool loose)
+        {
+            if (name == null || want == null) return false;
+            string n = name.Trim().ToLowerInvariant(), w = want.Trim().ToLowerInvariant();
+            if (w.Length == 0) return false;
+            if (n == w || n.StartsWith(w + " (") || n.StartsWith(w + ",") || n.StartsWith(w + " ,")) return true;
+            if (!loose) return false;
+            foreach (string word in n.Replace(",", " ").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                if (word == w) return true;
+            return false;
+        }
+    }
+
+    // A button the user added: opens something, or sends keys.
+    class CustomButton
+    {
+        public const int Max = 12;
+        public const string Open = "open", Url = "url", Keys = "keys", MeetingKeys = "meeting_keys";
+        public static readonly string[] Kinds = { Open, Url, Keys, MeetingKeys };
+
+        static readonly Regex UrlOk = new Regex(@"^(https?://|mailto:|ms-[\w-]+:|msteams:|zoommtg:|tel:)", RegexOptions.IgnoreCase);
+
+        public string Id, Icon, Label, Kind, Target;
+
+        public static string KindText(string kind)
+        {
+            switch (kind)
+            {
+                case Open: return "Open an app, file or folder";
+                case Url: return "Open a website";
+                case Keys: return "Send keys to the window I'm in";
+                case MeetingKeys: return "Send keys to the meeting";
+            }
+            return kind;
+        }
+
+        // What's wrong with this button, or null if it's fine.
+        public string Problem()
+        {
+            if (string.IsNullOrWhiteSpace(Label)) return "Give the button a label.";
+            if (Array.IndexOf(Kinds, Kind) < 0) return "Pick what the button does.";
+            string t = (Target ?? "").Trim();
+            if (t.Length == 0)
+                return Kind == Open ? "Choose the app, file or folder to open." : Kind == Url ? "Enter the website address." : "Enter the keys to send, like Ctrl+Shift+S.";
+            if (Kind == Url && !UrlOk.IsMatch(t)) return "Website addresses start with https:// (or mailto:, msteams: and so on).";
+            if (Kind == Keys || Kind == MeetingKeys)
+            {
+                string error;
+                if (KeyParser.Parse(t, out error) == null) return error;
+            }
+            return null;
+        }
+
+        static string Clean(string text, int max)
+        {
+            if (text == null) return "";
+            text = text.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim();
+            return text.Length > max ? text.Substring(0, max) : text;
+        }
+
+        public static string NewId() { return Guid.NewGuid().ToString("N").Substring(0, 8); }
+
+        // One line per button: id, icon, label, kind, target, separated by tabs.
+        public static string Serialize(IList<CustomButton> buttons)
+        {
+            var sb = new StringBuilder();
+            foreach (var b in buttons)
+                sb.Append(Clean(b.Id, 16)).Append('\t').Append(Clean(b.Icon, 8)).Append('\t').Append(Clean(b.Label, 24)).Append('\t')
+                  .Append(Clean(b.Kind, 16)).Append('\t').Append(Clean(b.Target, 1000)).Append('\n');
+            return sb.ToString();
+        }
+
+        // Reads Serialize's text. Lines that are damaged or fail Problem() are skipped, not fatal.
+        public static List<CustomButton> Deserialize(string text)
+        {
+            var list = new List<CustomButton>();
+            if (string.IsNullOrEmpty(text)) return list;
+            foreach (string line in text.Split('\n'))
+            {
+                string[] f = line.Split('\t');
+                if (f.Length != 5) continue;
+                var b = new CustomButton { Id = f[0], Icon = f[1].Length == 0 ? "\u2B50" : f[1], Label = f[2], Kind = f[3], Target = f[4] };
+                if (b.Id.Length == 0) b.Id = NewId();
+                if (b.Problem() == null && list.Count < Max) list.Add(b);
+            }
+            return list;
+        }
+    }
+
+    // The deck's colour themes. "Match the app" follows the app's Light/Dark setting.
+    class DeckPalette
+    {
+        public Color Back, Border, Tile, TileHover, Text, Muted, Accent;
+    }
+
+    static class DeckThemes
+    {
+        public const string Match = "Match the app";
+        public const string Default = Match;
+
+        public static readonly string[] Names = { Match, "ShowTech Blue", "Midnight", "Teams Purple", "Graphite", "Light", "High Contrast" };
+
+        static Color C(string hex) { return ColorTranslator.FromHtml(hex); }
+
+        static DeckPalette P(string back, string border, string tile, string hover, string text, string muted, string accent)
+        {
+            return new DeckPalette { Back = C(back), Border = C(border), Tile = C(tile), TileHover = C(hover), Text = C(text), Muted = C(muted), Accent = C(accent) };
+        }
+
+        // A fixed theme by name, or null for Match the app (the caller builds that from the app's colours).
+        public static DeckPalette Fixed(string name)
+        {
+            switch (name)
+            {
+                case "ShowTech Blue": return P("#0B1B33", "#1E3A5F", "#033C74", "#0A4C8E", "#FFFFFF", "#AAB4C3", "#6CC4F5");
+                case "Midnight": return P("#17171E", "#2E2E3A", "#26262F", "#33333F", "#FFFFFF", "#9A9AAE", "#A5A6F6");
+                case "Teams Purple": return P("#1F1E2E", "#3A3960", "#3D3E78", "#4B4C90", "#FFFFFF", "#A7A8C8", "#C5C7FA");
+                case "Graphite": return P("#161616", "#333333", "#2B2B2B", "#383838", "#FFFFFF", "#A0A0A0", "#8EC9FF");
+                case "Light": return P("#F2F4F8", "#C8D0DC", "#FFFFFF", "#E6EEFB", "#1A2433", "#5A6475", "#0048FE");
+                case "High Contrast": return P("#000000", "#FFFFFF", "#1A1A1A", "#333333", "#FFFFFF", "#FFFFFF", "#FFFF00");
+            }
+            return null;
+        }
+
+        public static string Valid(string name)
+        {
+            return Array.IndexOf(Names, name) >= 0 ? name : Default;
+        }
+    }
+
+    // Which colour a tile takes from the meeting state.
+    static class DeckLook
+    {
+        public static readonly Color Red = ColorTranslator.FromHtml("#C62828");     // muted
+        public static readonly Color Green = ColorTranslator.FromHtml("#1B8A3A");   // mic live, camera on, sharing
+        public static readonly Color Yellow = ColorTranslator.FromHtml("#F5B800");  // hand up
+
+        public static bool IsLight(Color c) { return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 160; }
+
+        // For a button id and the meeting state: the fill colour and the label to show, or false if the tile keeps
+        // its normal look. plainOff means the "off" state keeps the normal fill (Camera off).
+        public static bool TryGet(string id, MeetingState st, out Color fill, out string label)
+        {
+            fill = Color.Empty; label = null;
+            if (st == null) return false;
+            if (id == "mute" && st.Muted.HasValue) { fill = st.Muted.Value ? Red : Green; label = st.Muted.Value ? "Muted" : "Mic Live"; return true; }
+            if (id == "cam" && st.CameraOn.HasValue && st.CameraOn.Value) { fill = Green; label = "Cam On"; return true; }
+            if (id == "hand" && st.HandUp.HasValue && st.HandUp.Value) { fill = Yellow; label = "Hand Up"; return true; }
+            if (id == "share" && st.Sharing.HasValue && st.Sharing.Value) { fill = Green; label = "Sharing"; return true; }
+            return false;
+        }
+
+        // The label for the "off" state of a toggle, shown in the muted text colour.
+        public static string OffLabel(string id, MeetingState st)
+        {
+            if (st != null && id == "cam" && st.CameraOn.HasValue && !st.CameraOn.Value) return "Cam Off";
+            return null;
+        }
+    }
+}

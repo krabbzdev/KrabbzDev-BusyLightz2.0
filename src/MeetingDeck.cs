@@ -19,46 +19,60 @@ namespace Krabbz.Blynclight
     //  R2. Keys are only sent once the meeting window is confirmed to be the foreground window.
     //  R3. If no meeting window is found, or it can't be brought forward, nothing is sent and the deck says so.
     //  R4. Leave needs a second click within 3 seconds.
-    //  R5. Any error is logged and shown on the deck. It never closes BusyLightz.
+    //  R5. Any error is logged and shown on the deck. It never closes the app.
 
     // How Settings > Calls > Meeting controls behaves.
     public enum MeetingControlsMode { Off = 0, Manual = 1, Auto = 2 }
 
-    // A keyboard shortcut: modifier virtual-key codes, then the key.
-    class KeyCombo
-    {
-        public readonly byte[] Modifiers;
-        public readonly byte Key;
-        public KeyCombo(byte key, params byte[] modifiers) { Key = key; Modifiers = modifiers; }
-    }
-
+    // A built-in deck button and what it sends to each meeting app.
     class DeckAction
     {
-        public string Icon, Label;
-        public KeyCombo Zoom, Teams;
-        public bool Confirm;      // needs a second click
-        public bool ReturnFocus;  // jump back to the window the user was in afterwards
-
-        public KeyCombo For(MeetingApp app)
-        {
-            return app == MeetingApp.Zoom ? Zoom : app == MeetingApp.Teams ? Teams : null;
-        }
+        public string Id, Icon, Label;
+        public KeyCombo Zoom, Teams;     // the app's own shortcut
+        public string[] TeamsClick;      // or, in Teams, press these buttons in order (no shortcut exists)
+        public bool Confirm;             // needs a second click
+        public bool ReturnFocus;         // jump back to the window the user was in afterwards
 
         const byte Alt = 0x12, Ctrl = 0x11, Shift = 0x10;
 
+        // The built-in buttons, in deck order.
         public static readonly DeckAction[] All =
         {
-            new DeckAction { Icon = "\U0001F3A4", Label = "Mute", ReturnFocus = true,
+            new DeckAction { Id = "mute", Icon = "\U0001F3A4", Label = "Mute", ReturnFocus = true,
                 Zoom = new KeyCombo((byte)'A', Alt), Teams = new KeyCombo((byte)'M', Ctrl, Shift) },
-            new DeckAction { Icon = "\U0001F4F7", Label = "Camera", ReturnFocus = true,
+            new DeckAction { Id = "cam", Icon = "\U0001F4F7", Label = "Camera", ReturnFocus = true,
                 Zoom = new KeyCombo((byte)'V', Alt), Teams = new KeyCombo((byte)'O', Ctrl, Shift) },
-            new DeckAction { Icon = "\u270B", Label = "Hand", ReturnFocus = true,
+            new DeckAction { Id = "hand", Icon = "\u270B", Label = "Hand", ReturnFocus = true,
                 Zoom = new KeyCombo((byte)'Y', Alt), Teams = new KeyCombo((byte)'K', Ctrl, Shift) },
-            new DeckAction { Icon = "\U0001F5A5", Label = "Share", ReturnFocus = false,
+            new DeckAction { Id = "share", Icon = "\U0001F5A5", Label = "Share", ReturnFocus = false,
                 Zoom = new KeyCombo((byte)'S', Alt), Teams = new KeyCombo((byte)'E', Ctrl, Shift) },
-            new DeckAction { Icon = "\U0001F4DE", Label = "Leave", ReturnFocus = false, Confirm = true,
+            new DeckAction { Id = "chat", Icon = "\U0001F4AC", Label = "Chat", ReturnFocus = false,
+                Zoom = new KeyCombo((byte)'H', Alt), TeamsClick = new[] { "Chat" } },
+            new DeckAction { Id = "people", Icon = "\U0001F465", Label = "People", ReturnFocus = false,
+                Zoom = new KeyCombo((byte)'U', Alt), TeamsClick = new[] { "People" } },
+            new DeckAction { Id = "thumbs", Icon = "\U0001F44D", Label = "Thumbs Up", ReturnFocus = true,
+                Zoom = new KeyCombo((byte)'5', Alt, Shift), TeamsClick = new[] { "React", "Like" } },
+            new DeckAction { Id = "leave", Icon = "\U0001F4DE", Label = "Leave", ReturnFocus = false, Confirm = true,
                 Zoom = new KeyCombo((byte)'Q', Alt), Teams = new KeyCombo((byte)'H', Ctrl, Shift) },
         };
+
+        public static DeckAction ById(string id)
+        {
+            foreach (var a in All) if (a.Id == id) return a;
+            return null;
+        }
+    }
+
+    // One tile on the deck: a built-in action or a custom button.
+    class DeckItem
+    {
+        public DeckAction Action;
+        public CustomButton Custom;
+
+        public string Id { get { return Action != null ? Action.Id : "c:" + Custom.Id; } }
+        public string Icon { get { return Action != null ? Action.Icon : Custom.Icon; } }
+        public string Label { get { return Action != null ? Action.Label : Custom.Label; } }
+        public bool Confirm { get { return Action != null && Action.Confirm; } }
     }
 
     // The few Win32 calls the deck needs.
@@ -211,8 +225,11 @@ namespace Krabbz.Blynclight
     class DeckTile : PaintedControl
     {
         public string Icon, Label;
-        public bool Armed;   // Leave, waiting for its second click
-        public bool Busy;
+        public DeckPalette Palette;
+        public Color? Fill;        // set while the meeting state colours this tile
+        public string StateLabel;  // replaces Label while the state colours this tile
+        public bool Dimmed;        // "off" state in the muted text colour
+        public bool Armed;         // Leave, waiting for its second click
         bool hover;
         static readonly Font IconFont = new Font("Segoe UI Emoji", 16f);
 
@@ -220,14 +237,16 @@ namespace Krabbz.Blynclight
         {
             base.OnPaint(e);
             var g = e.Graphics;
+            var p = Palette;
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            Color fill = Armed ? Theme.Red : Theme.Card;
-            Theme.FillRounded(g, r, 10, fill, hover ? Theme.BorderHover : Theme.Border);
-            Color text = Armed ? Color.White : Theme.Text;
+            Color fill = Armed ? Theme.Red : Fill.HasValue ? Fill.Value : hover ? p.TileHover : p.Tile;
+            Color text = Armed ? Color.White : Fill.HasValue ? (DeckLook.IsLight(fill) ? Color.FromArgb(26, 26, 26) : Color.White) : Dimmed ? p.Muted : p.Text;
+            Theme.FillRounded(g, r, 10, fill, hover ? p.Accent : p.Border);
             TextRenderer.DrawText(g, Armed ? "\u26A0" : Icon, IconFont, new Rectangle(0, 6, Width, 30), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, Armed ? "Click again" : Label, Theme.Small, new Rectangle(0, Height - 22, Width, 18), text,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            string label = Armed ? "Click again" : (StateLabel ?? Label);
+            TextRenderer.DrawText(g, label, Theme.Small, new Rectangle(2, Height - 22, Width - 4, 18), text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -237,19 +256,24 @@ namespace Krabbz.Blynclight
     // The deck window: always on top, tool window, never activated.
     class MeetingDeckForm : Form
     {
-        const int TileW = 68, TileH = 62, Gap = 8, Pad = 10, HeaderH = 30, StatusH = 22;
+        const int TileW = 68, TileH = 62, Gap = 8, Pad = 10, HeaderH = 30, StatusH = 22, Columns = 4;
         const int WsExNoActivate = 0x08000000, WsExToolWindow = 0x00000080, WsExTopmost = 0x00000008;
         const int WmNcLButtonDown = 0xA1, HtCaption = 2;
 
-        readonly DeckTile[] tiles = new DeckTile[DeckAction.All.Length];
-        readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 1500 };
+        readonly List<DeckTile> tiles = new List<DeckTile>();
+        readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 2000 };
         readonly System.Windows.Forms.Timer armTimer = new System.Windows.Forms.Timer { Interval = 3000 };
         readonly System.Windows.Forms.Timer noteTimer = new System.Windows.Forms.Timer { Interval = 4000 };
         readonly Label close = new Label();
+        List<DeckItem> items = new List<DeckItem>();
+        DeckPalette palette;
+        MeetingState state;           // last known mute/camera/hand/share state
         string status = "No meeting";
         string note;
         int armed = -1;
-        int sending;                 // 1 while a key press is in flight
+        int sending;                  // 1 while a button press is in flight
+        int polling;                  // 1 while a status check is in flight
+        bool uiaProblemLogged;
         IntPtr lastMeeting = IntPtr.Zero;
 
         public MeetingDeckForm()
@@ -258,41 +282,22 @@ namespace Krabbz.Blynclight
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
-            BackColor = Theme.Page;
             DoubleBuffered = true;
             Text = "Meeting controls";
-            ClientSize = new Size(Pad * 2 + tiles.Length * TileW + (tiles.Length - 1) * Gap, HeaderH + TileH + StatusH + Pad);
 
             close.Text = "\u2715";
             close.Font = Theme.Body;
-            close.ForeColor = Theme.Muted;
             close.BackColor = Color.Transparent;
             close.TextAlign = ContentAlignment.MiddleCenter;
             close.Cursor = Cursors.Hand;
-            close.Bounds = new Rectangle(ClientSize.Width - 34, 2, 28, 26);
             close.Click += delegate { Close(); };
             Controls.Add(close);
 
-            for (int i = 0; i < tiles.Length; i++)
-            {
-                int index = i;
-                var action = DeckAction.All[i];
-                var tile = new DeckTile
-                {
-                    Icon = action.Icon,
-                    Label = action.Label,
-                    Cursor = Cursors.Hand,
-                    Bounds = new Rectangle(Pad + i * (TileW + Gap), HeaderH, TileW, TileH),
-                };
-                tile.Click += delegate { Program.Guard("Meeting controls", () => TileClicked(index)); };
-                tiles[i] = tile;
-                Controls.Add(tile);
-            }
-
-            poll.Tick += delegate { Program.Guard("Meeting controls", UpdateStatus); };
+            poll.Tick += delegate { Program.Guard("Meeting controls", CheckMeeting); };
             armTimer.Tick += delegate { Disarm(); };
             noteTimer.Tick += delegate { noteTimer.Stop(); note = null; Invalidate(); };
-            UpdateStatus();
+            Rebuild();
+            CheckMeeting();
             poll.Start();
         }
 
@@ -308,26 +313,183 @@ namespace Krabbz.Blynclight
             }
         }
 
-        // Puts the deck in the bottom right of the screen the main window is on, unless it has been dragged.
-        public void ShowAtCorner()
+        static DeckPalette Resolve(string name)
         {
-            var area = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(area.Right - Width - 20, area.Bottom - Height - 20);
+            var fixedPalette = DeckThemes.Fixed(name);
+            if (fixedPalette != null) return fixedPalette;
+            // Match the app: the app's own Light or Dark colours.
+            var tile = Theme.Card;
+            var accent = Theme.Teams;
+            return new DeckPalette
+            {
+                Back = Theme.Page, Border = Theme.Border, Tile = tile, Text = Theme.Text, Muted = Theme.Muted, Accent = accent,
+                TileHover = Blend(tile, accent, 0.15),
+            };
+        }
+
+        static Color Blend(Color from, Color to, double amount)
+        {
+            return Color.FromArgb((int)(from.R + (to.R - from.R) * amount), (int)(from.G + (to.G - from.G) * amount), (int)(from.B + (to.B - from.B) * amount));
+        }
+
+        static List<DeckItem> BuildItems()
+        {
+            var list = new List<DeckItem>();
+            var hidden = new List<string>(AppSettings.DeckHiddenButtons.Split(','));
+            foreach (var action in DeckAction.All)
+                if (!hidden.Contains(action.Id)) list.Add(new DeckItem { Action = action });
+            foreach (var custom in AppSettings.DeckCustomButtons) list.Add(new DeckItem { Custom = custom });
+            return list;
+        }
+
+        // Builds the tiles from the current settings (buttons, custom buttons, colours). Keeps the deck where it is.
+        public void Rebuild()
+        {
+            Disarm();
+            palette = Resolve(AppSettings.DeckTheme);
+            BackColor = palette.Back;
+            close.ForeColor = palette.Muted;
+            foreach (var tile in tiles) { Controls.Remove(tile); tile.Dispose(); }
+            tiles.Clear();
+            items = BuildItems();
+
+            int rows = Math.Max(1, (items.Count + Columns - 1) / Columns);
+            ClientSize = new Size(Pad * 2 + Columns * TileW + (Columns - 1) * Gap, HeaderH + rows * TileH + (rows - 1) * Gap + StatusH + Pad);
+            close.Bounds = new Rectangle(ClientSize.Width - 34, 2, 28, 26);
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                int index = i;
+                var tile = new DeckTile
+                {
+                    Icon = items[i].Icon,
+                    Label = items[i].Label,
+                    Palette = palette,
+                    Cursor = Cursors.Hand,
+                    Bounds = new Rectangle(Pad + (i % Columns) * (TileW + Gap), HeaderH + (i / Columns) * (TileH + Gap), TileW, TileH),
+                };
+                tile.Click += delegate { Program.Guard("Meeting controls", () => TileClicked(index)); };
+                tiles.Add(tile);
+                Controls.Add(tile);
+            }
+            ApplyState();
+            Invalidate();
+        }
+
+        // Puts the deck where the user left it (if that's still on a screen), else in the bottom right.
+        public void ShowAtSavedPosition()
+        {
+            var saved = AppSettings.DeckPosition;
+            if (saved.HasValue && OnAScreen(saved.Value)) Location = saved.Value;
+            else
+            {
+                var area = Screen.PrimaryScreen.WorkingArea;
+                Location = new Point(area.Right - Width - 20, area.Bottom - Height - 20);
+            }
             Show();
         }
 
-        void UpdateStatus()
+        bool OnAScreen(Point p)
         {
-            MeetingApp app;
-            var meeting = MeetingFinder.Pick(DeckNative.Describe(DeckNative.GetForegroundWindow()), lastMeeting, DeckNative.VisibleWindows(), out app);
-            string text = meeting == null ? "No meeting" : app.ToString();
-            if (text != status) { status = text; Invalidate(); }
+            var title = new Rectangle(p.X, p.Y, Width, HeaderH);
+            foreach (var screen in Screen.AllScreens) if (screen.WorkingArea.IntersectsWith(title)) return true;
+            return false;
+        }
+
+        void SavePosition()
+        {
+            if (Visible && !IsDisposed) AppSettings.DeckPosition = Location;
+        }
+
+        protected override void OnResizeEnd(EventArgs e)
+        {
+            Program.Guard("Meeting controls", SavePosition);
+            base.OnResizeEnd(e);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            Program.Guard("Meeting controls", SavePosition);
+            base.OnFormClosing(e);
+        }
+
+        // Finds the meeting and reads its mute/camera/hand/share state, off the UI thread.
+        void CheckMeeting()
+        {
+            if (Interlocked.CompareExchange(ref polling, 1, 0) != 0) return;
+            IntPtr last = lastMeeting;
+            Program.Background("Meeting controls", delegate
+            {
+                string text = "No meeting";
+                MeetingState read = null;
+                try
+                {
+                    IntPtr foreground = DeckNative.GetForegroundWindow();
+                    var windows = DeckNative.VisibleWindows();
+                    WindowFacts active = null;
+                    foreach (var w in windows) if (w.Handle == foreground) active = w;
+                    if (active == null) active = DeckNative.Describe(foreground);
+                    MeetingApp app;
+                    var meeting = MeetingFinder.Pick(active, last, windows, out app);
+                    if (meeting != null)
+                    {
+                        text = app.ToString();
+                        read = ReadState(meeting.Handle);
+                    }
+                }
+                finally { Interlocked.Exchange(ref polling, 0); }
+                try { BeginInvoke((Action)delegate { ShowCheck(text, read); }); }
+                catch (InvalidOperationException) { }   // the deck was closed meanwhile (includes ObjectDisposedException)
+            });
+        }
+
+        MeetingState ReadState(IntPtr hwnd)
+        {
+            try { return MeetingState.Parse(MeetingUia.Buttons(hwnd)); }
+            catch (Exception ex)
+            {
+                // Colours are optional: if the window can't be read the tiles just keep their normal look.
+                if (!uiaProblemLogged) { uiaProblemLogged = true; Program.LogError("Meeting controls (reading the meeting window)", ex); }
+                return null;
+            }
+        }
+
+        void ShowCheck(string text, MeetingState read)
+        {
+            bool changed = text != status;
+            status = text;
+            if (text == "No meeting") state = null;
+            else if (read != null && read.Known) state = read.MergedOver(state);
+            if (changed) Invalidate();
+            ApplyState();
+        }
+
+        // Colours the Mute, Camera, Hand and Share tiles from the meeting state.
+        void ApplyState()
+        {
+            for (int i = 0; i < tiles.Count && i < items.Count; i++)
+            {
+                Color fill;
+                string label;
+                var tile = tiles[i];
+                bool lit = DeckLook.TryGet(items[i].Id, state, out fill, out label);
+                string off = lit ? null : DeckLook.OffLabel(items[i].Id, state);
+                Color? newFill = lit ? (Color?)fill : null;
+                if (tile.Fill != newFill || tile.StateLabel != (lit ? label : off) || tile.Dimmed != (off != null))
+                {
+                    tile.Fill = newFill;
+                    tile.StateLabel = lit ? label : off;
+                    tile.Dimmed = off != null;
+                    tile.Invalidate();
+                }
+            }
         }
 
         void TileClicked(int index)
         {
-            var action = DeckAction.All[index];
-            if (action.Confirm && armed != index)
+            if (index < 0 || index >= items.Count) return;
+            var item = items[index];
+            if (item.Confirm && armed != index)
             {
                 Disarm();
                 armed = index;
@@ -339,16 +501,16 @@ namespace Krabbz.Blynclight
             }
             Disarm();
             if (Interlocked.CompareExchange(ref sending, 1, 0) != 0) return;
-            var snapshotForeground = DeckNative.GetForegroundWindow();
+            IntPtr foreground = DeckNative.GetForegroundWindow();
             var windows = DeckNative.VisibleWindows();
-            var last = lastMeeting;
+            IntPtr last = lastMeeting;
             IntPtr self = Handle;
-            // Key presses wait on Windows, so they run off the UI thread.
+            // Key presses and button presses wait on Windows, so they run off the UI thread.
             Program.Background("Meeting controls", delegate
             {
                 string problem = null;
                 IntPtr used = IntPtr.Zero;
-                try { problem = Press(action, snapshotForeground, windows, last, self, out used); }
+                try { problem = DeckRunner.Run(item, foreground, windows, last, self, out used); }
                 catch (Exception ex) { Program.LogError("Meeting controls", ex); problem = "Something went wrong. See the log."; }
                 finally { Interlocked.Exchange(ref sending, 0); }
                 try
@@ -357,41 +519,17 @@ namespace Krabbz.Blynclight
                     {
                         if (used != IntPtr.Zero) lastMeeting = used;
                         if (problem != null) ShowNote(problem);
+                        else CheckMeeting();   // show the new mute/camera state soon
                     });
                 }
-                catch (InvalidOperationException) { }   // the deck was closed meanwhile (includes ObjectDisposedException)
+                catch (InvalidOperationException) { }   // the deck was closed meanwhile
             });
-        }
-
-        // Sends the action's shortcut to the meeting. Returns what went wrong, or null. (R2, R3)
-        static string Press(DeckAction action, IntPtr foreground, List<WindowFacts> windows, IntPtr last, IntPtr self, out IntPtr used)
-        {
-            used = IntPtr.Zero;
-            MeetingApp app;
-            WindowFacts active = null;
-            foreach (var w in windows) if (w.Handle == foreground) active = w;
-            var meeting = MeetingFinder.Pick(active, last, windows, out app);
-            if (meeting == null) return "No Zoom or Teams meeting found.";
-            var keys = action.For(app);
-            if (keys == null) return action.Label + " isn't available in " + app + ".";
-            if (meeting.Handle != foreground && !DeckNative.BringToFront(meeting.Handle, 1500))
-                return "Couldn't bring the " + app + " meeting forward.";
-            if (DeckNative.GetForegroundWindow() != meeting.Handle) return "Couldn't bring the " + app + " meeting forward.";
-            DeckNative.WaitModifiersReleased(1500);
-            DeckNative.Send(keys);
-            used = meeting.Handle;
-            if (action.ReturnFocus && foreground != IntPtr.Zero && foreground != meeting.Handle && foreground != self && DeckNative.Exists(foreground))
-            {
-                Thread.Sleep(80);
-                DeckNative.BringToFront(foreground, 1500);
-            }
-            return null;
         }
 
         void Disarm()
         {
             armTimer.Stop();
-            if (armed >= 0 && armed < tiles.Length) { tiles[armed].Armed = false; tiles[armed].Invalidate(); }
+            if (armed >= 0 && armed < tiles.Count) { tiles[armed].Armed = false; tiles[armed].Invalidate(); }
             armed = -1;
         }
 
@@ -407,15 +545,16 @@ namespace Krabbz.Blynclight
         {
             base.OnPaint(e);
             var g = e.Graphics;
-            using (var pen = new Pen(Theme.Border)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
-            TextRenderer.DrawText(g, "Meeting controls", Theme.SmallStrong, new Rectangle(Pad, 0, 140, HeaderH), Theme.Text,
+            using (var pen = new Pen(palette.Border)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            TextRenderer.DrawText(g, "Meeting controls", Theme.SmallStrong, new Rectangle(Pad, 0, 130, HeaderH), palette.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            Color dot = status == "No meeting" ? Theme.Muted : Theme.Green;
-            TextRenderer.DrawText(g, (status == "No meeting" ? "\u25CB " : "\u25CF ") + status, Theme.Small,
-                new Rectangle(Pad + 130, 0, 100, HeaderH), dot, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            if (note != null)
-                TextRenderer.DrawText(g, note, Theme.Small, new Rectangle(Pad, HeaderH + TileH + 2, Width - Pad * 2, StatusH), Theme.Red,
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            bool none = status == "No meeting";
+            TextRenderer.DrawText(g, (none ? "\u25CB " : "\u25CF ") + status, Theme.Small,
+                new Rectangle(Pad + 130, 0, 100, HeaderH), none ? palette.Muted : DeckLook.Green, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            string line = note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Calls)." : null);
+            if (line != null)
+                TextRenderer.DrawText(g, line, Theme.Small, new Rectangle(Pad, Height - StatusH - 4, Width - Pad * 2, StatusH),
+                    note != null ? Theme.Red : palette.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
 
         // Drag the deck by its title bar.
@@ -441,6 +580,97 @@ namespace Krabbz.Blynclight
         }
     }
 
+    // Does what a deck button says, off the UI thread. Returns what went wrong, or null.
+    static class DeckRunner
+    {
+        public static string Run(DeckItem item, IntPtr foreground, List<WindowFacts> windows, IntPtr last, IntPtr self, out IntPtr used)
+        {
+            used = IntPtr.Zero;
+            if (item.Custom != null) return RunCustom(item.Custom, foreground, windows, last, self, out used);
+            return RunBuiltIn(item.Action, foreground, windows, last, self, out used);
+        }
+
+        static WindowFacts FindMeeting(IntPtr foreground, List<WindowFacts> windows, IntPtr last, out MeetingApp app)
+        {
+            WindowFacts active = null;
+            foreach (var w in windows) if (w.Handle == foreground) active = w;
+            return MeetingFinder.Pick(active, last, windows, out app);
+        }
+
+        static string RunBuiltIn(DeckAction action, IntPtr foreground, List<WindowFacts> windows, IntPtr last, IntPtr self, out IntPtr used)
+        {
+            used = IntPtr.Zero;
+            MeetingApp app;
+            var meeting = FindMeeting(foreground, windows, last, out app);
+            if (meeting == null) return "No Zoom or Teams meeting found.";
+            // Teams has no shortcut for Chat, People or React, so press its own buttons. That needs no focus.
+            if (app == MeetingApp.Teams && action.TeamsClick != null)
+            {
+                string missing = MeetingUia.ClickPath(meeting.Handle, action.TeamsClick);
+                if (missing != null) return "Couldn't find Teams' " + missing + " button.";
+                used = meeting.Handle;
+                return null;
+            }
+            var keys = app == MeetingApp.Zoom ? action.Zoom : action.Teams;
+            if (keys == null) return action.Label + " isn't available in " + app + ".";
+            return SendToMeeting(keys, meeting, app, action.ReturnFocus, foreground, self, out used);
+        }
+
+        // Sends keys to the meeting window, once it is confirmed to be the foreground window. (R2, R3)
+        static string SendToMeeting(KeyCombo keys, WindowFacts meeting, MeetingApp app, bool returnFocus, IntPtr foreground, IntPtr self, out IntPtr used)
+        {
+            used = IntPtr.Zero;
+            if (meeting.Handle != foreground && !DeckNative.BringToFront(meeting.Handle, 1500))
+                return "Couldn't bring the " + app + " meeting forward.";
+            if (DeckNative.GetForegroundWindow() != meeting.Handle) return "Couldn't bring the " + app + " meeting forward.";
+            DeckNative.WaitModifiersReleased(1500);
+            DeckNative.Send(keys);
+            used = meeting.Handle;
+            if (returnFocus && foreground != IntPtr.Zero && foreground != meeting.Handle && foreground != self && DeckNative.Exists(foreground))
+            {
+                Thread.Sleep(80);
+                DeckNative.BringToFront(foreground, 1500);
+            }
+            return null;
+        }
+
+        static string RunCustom(CustomButton button, IntPtr foreground, List<WindowFacts> windows, IntPtr last, IntPtr self, out IntPtr used)
+        {
+            used = IntPtr.Zero;
+            string problem = button.Problem();
+            if (problem != null) return problem;
+            string target = button.Target.Trim();
+            if (button.Kind == CustomButton.Open || button.Kind == CustomButton.Url) return Launch(target);
+
+            string error;
+            var keys = KeyParser.Parse(target, out error);
+            if (keys == null) return error;
+            if (button.Kind == CustomButton.MeetingKeys)
+            {
+                MeetingApp app;
+                var meeting = FindMeeting(foreground, windows, last, out app);
+                if (meeting == null) return "No Zoom or Teams meeting found.";
+                return SendToMeeting(keys, meeting, app, true, foreground, self, out used);
+            }
+            // Keys for the window the user is in: the deck never took the focus, so that window still has it.
+            if (foreground == IntPtr.Zero || foreground == self) return "There's no window to send the keys to.";
+            DeckNative.WaitModifiersReleased(1500);
+            DeckNative.Send(keys);
+            return null;
+        }
+
+        static string Launch(string target)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true });
+                return null;
+            }
+            catch (System.ComponentModel.Win32Exception ex) { return "Couldn't open it: " + ex.Message; }
+            catch (InvalidOperationException ex) { return "Couldn't open it: " + ex.Message; }
+        }
+    }
+
     // Opens and closes the one deck window. Call from the UI thread.
     static class MeetingDeck
     {
@@ -452,7 +682,13 @@ namespace Krabbz.Blynclight
         {
             if (IsOpen) return;
             if (form == null || form.IsDisposed) form = new MeetingDeckForm();
-            form.ShowAtCorner();
+            form.ShowAtSavedPosition();
+        }
+
+        // Picks up changed settings (theme, hidden buttons, custom buttons) if the deck is showing.
+        public static void Reload()
+        {
+            if (IsOpen) form.Rebuild();
         }
 
         public static void CloseDeck()

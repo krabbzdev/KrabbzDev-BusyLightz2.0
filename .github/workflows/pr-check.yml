@@ -47,12 +47,17 @@ jobs:
         shell: powershell
         run: .\build.ps1 -Version 0.0.1
 
-      # Plain tests of the logic that picks the Zoom or Teams meeting window (tests\MeetingFinderTests.cs).
+      # Plain tests of the logic behind Meeting controls: which window is the meeting (tests\MeetingFinderTests.cs)
+      # and the deck's keys, state, custom buttons and themes (tests\DeckModelTests.cs).
       - name: Unit tests
         shell: powershell
         run: |
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           & $csc /nologo /out:tests\MeetingFinderTests.exe tests\MeetingFinderTests.cs src\MeetingFinder.cs
-          if ($LASTEXITCODE -ne 0) { throw 'Tests did not compile.' }
+          if ($LASTEXITCODE -ne 0) { throw 'MeetingFinder tests did not compile.' }
           & .\tests\MeetingFinderTests.exe
-          if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed.' }
+          if ($LASTEXITCODE -ne 0) { throw 'MeetingFinder tests failed.' }
+          & $csc /nologo /reference:System.Drawing.dll /out:tests\DeckModelTests.exe tests\DeckModelTests.cs src\DeckModel.cs
+          if ($LASTEXITCODE -ne 0) { throw 'DeckModel tests did not compile.' }
+          & .\tests\DeckModelTests.exe
+          if ($LASTEXITCODE -ne 0) { throw 'DeckModel tests failed.' }

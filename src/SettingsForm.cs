@@ -154,6 +154,14 @@ namespace Krabbz.Blynclight
             };
             Add(deckMode);
             y += 30 + RowGap;
+            var customizeDeck = new Button { Text = "Customize the deck...", Bounds = new Rectangle(24, y, 220, 34) };
+            customizeDeck.Click += delegate
+            {
+                using (var dialog = new MeetingDeckDialog()) dialog.ShowDialog(this);
+                tray.ApplySettings();
+            };
+            Add(customizeDeck);
+            y += 34 + RowGap;
             EndPage();
 
             StartPage("Microsoft Teams", TeamsGlyph, PageColors.Teams, "Follow your Teams status, and keep Teams in step with your lights.");

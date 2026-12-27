@@ -928,6 +928,7 @@ namespace Krabbz.Blynclight
                     if (micApp != null) MeetingDeck.Open();
                     else MeetingDeck.CloseDeck();
                 }
+                MeetingDeck.Reload();
             });
         }
 
