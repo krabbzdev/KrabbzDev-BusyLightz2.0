@@ -9,15 +9,15 @@ You control the light from the **app window** or the **tray icon**.
 | **Embrava Blynclight** (USB) | Tested with the [Blynclight Plus](https://store.embrava.com/products/blynclight-plus). Other Blynclight models that plug in by USB may work. |
 | **Luxafor Flag** (USB) | Tested with the [Luxafor Flag 2](https://luxafor.com/product/flag2/). Controlled directly over USB; Luxafor's own app isn't needed. |
 
-**Tested lights:** BusyLightz has been built and tested with the Blynclight Plus and the Luxafor Flag 2, the two lights KrabbzDev has and uses every day, side by side. Other models haven't been tested.
+**Tested lights:** Lightz, Camera, Mute! has been built and tested with the Blynclight Plus and the Luxafor Flag 2, the two lights KrabbzDev has and uses every day, side by side. Other models haven't been tested.
 
 You can plug in **any number of each**. They all show the same color at the same time, including Party Mode, calls and Teams status. Lights plugged in later are found within a couple of seconds and set to match.
 
-BusyLightz also works with a **Mutesync Button** and a **K2 USBC Key** macro key. See [Mutesync Button and K2 USBC Key](Mute-Button-and-K2-Key.md).
+Lightz, Camera, Mute! also works with a **Mutesync Button** and a **K2 USBC Key** macro key. See [Mutesync Button and K2 USBC Key](Mute-Button-and-K2-Key.md).
 
 ### Active Devices
 
-The window's **Active Devices** panel has a tile for every device BusyLightz works with: **Blynclight**, **Luxafor**, **MuteSync** (the Mutesync Button) and **K2 Key** (the K2 USBC Key), plus your **Teams** and **Calendar** connections. A plugged-in device is drawn lit, with a green dot and *Connected*: lights glow in their current color, and the MuteSync tile glows in its ring's color. A device that isn't plugged in is greyed out and says *Disconnected*. Two or more of the same light show as e.g. *2 Luxafors*.
+The window's **Active Devices** panel has a tile for every device Lightz, Camera, Mute! works with: **Blynclight**, **Luxafor**, **MuteSync** (the Mutesync Button) and **K2 Key** (the K2 USBC Key), plus your **Teams** and **Calendar** connections. A plugged-in device is drawn lit, with a green dot and *Connected*: lights glow in their current color, and the MuteSync tile glows in its ring's color. A device that isn't plugged in is greyed out and says *Disconnected*. Two or more of the same light show as e.g. *2 Luxafors*.
 
 Two more tiles show your Microsoft 365 connections: **Teams** (purple, with a T) is lit and says *Connected* when you're signed in, *Disconnected* when you're not, and *Turned off* when **Sync with Microsoft Teams** is off; **Calendar** (a page showing today's date) is lit when you've allowed calendar access for [Meeting Alerts](Meeting-Alerts.md), and greyed out when you haven't. **Click a greyed-out Teams or Calendar tile to connect it:** Teams signs you in to Microsoft in your browser (or turns **Sync with Microsoft Teams** back on if that was off), and Calendar asks for read-only calendar access, signing you in first if you haven't yet.
 
@@ -79,7 +79,7 @@ Each mode has a dot in its color, with a ring around the one that's on. The menu
 
 | Item | What it does |
 | --- | --- |
-| **Open KrabbzDev-BusyLightz2.0** | Opens the window. |
+| **Open Lightz, Camera, Mute!** | Opens the window. |
 | **Today's meetings** | Shows today's calendar in a small window by the tray icon. See [Meeting Alerts](Meeting-Alerts.md#todays-meetings). |
 | **[:15 Min Override] Red/Busy** / **Green/Available** | Same as the window's Busy and Available buttons. The time in brackets is your [override time](#override-timer) from Settings, e.g. *[1 Hr Override]*, or *[Override]* when overrides stay on until you change them. |
 | **[:15 Min Override] On A Call** | Same as the window's On a call button. |
@@ -134,9 +134,9 @@ Open with the **⚙ Settings** button in the window or **Settings...** in the tr
 | **Go back to Follow Teams Status after** | The [override timer](#override-timer) for every mode you pick by hand. On by default. Pick how long overrides last on the right: 5, 10, 15 (default) or 30 minutes, or 1, 2 or 4 hours. |
 | **Show a notification when the lights change** | The pop-ups described above. |
 | **Hotkeys: Alt+R / Alt+G** | Turn off if they clash with another program. |
-| **Install updates automatically** | When off, the app only updates when you click **Check and install** / **Check for updates**. Greyed out when BusyLightz is installed for everyone on the PC: its background updater installs updates. |
+| **Install updates automatically** | When off, the app only updates when you click **Check and install** / **Check for updates**. Greyed out when Lightz, Camera, Mute! is installed for everyone on the PC: its background updater installs updates. |
 | **How often to check for updates** | **Daily check** (the default) or **Weekly check**. See [Installing and Updating](Installing-and-Updating.md#updates). |
-| **Install for everyone** | Shown when BusyLightz is installed just for you. Installs it in `C:\Program Files\BusyLightz` for everyone on the PC (needs an admin). See [Installing and Updating](Installing-and-Updating.md#installing-for-everyone-on-a-pc-program-files). |
+| **Install for everyone** | Shown when Lightz, Camera, Mute! is installed just for you. Installs it in `C:\Program Files\BusyLightz` for everyone on the PC (needs an admin). See [Installing and Updating](Installing-and-Updating.md#installing-for-everyone-on-a-pc-program-files). |
 | **Learn more about this project here** | Opens the project's page on GitHub. |
 
 ### Calls
@@ -180,7 +180,7 @@ The **Light Control** page in Settings. At the top, a picture of a Blynclight an
 
 | Setting | What it does |
 | --- | --- |
-| **Control my USB lights** | On by default: BusyLightz sets your lights. Turn it off and your lights go dark and are left alone, while Teams status and call detection keep working. While it's off, the other light settings are greyed out. |
+| **Control my USB lights** | On by default: Lightz, Camera, Mute! sets your lights. Turn it off and your lights go dark and are left alone, while Teams status and call detection keep working. While it's off, the other light settings are greyed out. |
 | **Brightness** | A slider from 5% to 100% (the default), for every light and color. |
 | **On a call: switch colors every** | A slider for how long On a call shows each of its two flash colors: a tenth of a second to 2 seconds. The default is 1 second. |
 | **Colors** | The color for Busy, Available, Teams Away, Teams Do not disturb, and the two colors On a call flashes between. Click a dot to pick red, orange, yellow, green, cyan, blue, purple, pink or white; the chosen one is ringed with a check, and hovering a dot shows its name. The tray icon and window use your colors too. **Reset colors** puts the defaults back. |
@@ -189,7 +189,7 @@ The **Light Control** page in Settings. At the top, a picture of a Blynclight an
 
 **Send feedback...** (in the tray menu and at the bottom of Settings) is for ideas, problems and questions. Pick **Idea**, **Problem** or **Other**, give it a title and details, and click **Continue on GitHub**. Your browser opens a new issue on the project's GitHub page, filled in, for you to submit. You'll need a free GitHub account.
 
-GitHub issues are public. With **Add my BusyLightz version, Windows version and connected devices** on (the default), the issue also lists those technical details, to help track down problems. It never includes your logs, name, email or accounts.
+GitHub issues are public. With **Add my Lightz, Camera, Mute! version, Windows version and connected devices** on (the default), the issue also lists those technical details, to help track down problems. It never includes your logs, name, email or accounts.
 
 ## Colors at a glance
 

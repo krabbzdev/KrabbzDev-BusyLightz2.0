@@ -1,10 +1,10 @@
-# KrabbzDev-BusyLightz2.0
+# Lightz, Camera, Mute!
 
 **One app for your Embrava Blynclight and Luxafor Flag busy lights, together.**
 
 A small Windows app that controls USB busy lights, so the people around you can see at a glance whether you're free, busy or on a call. Plug in any mix of **Embrava Blynclight** and **Luxafor Flag** lights, as many of each as you like, and they all show the same color at the same time. It replaces both the Embrava Connect app and Luxafor's own app.
 
-**No busy light? That's fine.** You can still use BusyLightz without one: it sets your Microsoft Teams status to Do not disturb whenever you're on a call in any app that uses your microphone (Zoom, a phone app, a browser call and so on), then back when you hang up. Teams can't see those calls on its own, so BusyLightz tells it for you. See [Teams Status](Teams-Status.md).
+**No busy light? That's fine.** You can still use Lightz, Camera, Mute! without one: it sets your Microsoft Teams status to Do not disturb whenever you're on a call in any app that uses your microphone (Zoom, a phone app, a browser call and so on), then back when you hang up. Teams can't see those calls on its own, so Lightz, Camera, Mute! tells it for you. See [Teams Status](Teams-Status.md).
 
 > **This app is still in BETA.** If something doesn't work the way this guide describes, see [Troubleshooting and FAQ](Troubleshooting-and-FAQ.md).
 
@@ -24,7 +24,7 @@ A small Windows app that controls USB busy lights, so the people around you can 
 
 <sub><i>Illustration with sample data, not a real screenshot.</i></sub>
 
-<img src="images/window-with-schedule.png" alt="Illustration of the BusyLightz window with My Schedule Today docked against its right side, listing the day's meetings with Join buttons" width="760">
+<img src="images/window-with-schedule.png" alt="Illustration of the Lightz, Camera, Mute! window with My Schedule Today docked against its right side, listing the day's meetings with Join buttons" width="760">
 
 <sub><i>Illustration with sample data, not a real screenshot.</i></sub>
 
@@ -53,7 +53,7 @@ A small Windows app that controls USB busy lights, so the people around you can 
 2. The **Setup checklist** opens the first time. Follow it top to bottom:
    - Check your lights are found.
    - Click **Connect** and sign in with your work account. (Meeting alerts ask for calendar access separately, later, in Settings > Meeting Alerts.)
-   - BusyLightz closes Embrava Connect when it finds it running; uninstall it from **Settings > Apps** so it doesn't start again.
+   - Lightz, Camera, Mute! closes Embrava Connect when it finds it running; uninstall it from **Settings > Apps** so it doesn't start again.
    - *Light follows your Teams status* is already on.
 3. That's it. The app starts with Windows and lives in the system tray (bottom-right, near the clock).
 

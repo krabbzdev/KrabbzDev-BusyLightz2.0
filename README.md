@@ -1,6 +1,6 @@
 # Lightz, Camera, Mute!
 
-*Online meeting lights + control system.* (Formerly BusyLightz 2.0. The GitHub page, installer file names and install folder keep their old names so existing installs keep updating.)
+*Online meeting lights + control system.* (Formerly Lightz, Camera, Mute! 2.0. The GitHub page, installer file names and install folder keep their old names so existing installs keep updating.)
 
 **One app for your [Embrava Blynclight](https://embrava.com) and [Luxafor Flag](https://luxafor.com) busy lights, together.**
 
@@ -46,7 +46,7 @@ And these buttons:
 
 Release notes and older versions: [Releases](https://github.com/krabbzdev/KrabbzDev-BusyLightz2.0/releases)
 
-If BusyLightz saves you a few interruptions, you can [buy me a coffee](https://buymeacoffee.com/krabbzdev).
+If Lightz, Camera, Mute! saves you a few interruptions, you can [buy me a coffee](https://buymeacoffee.com/krabbzdev).
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/krabbzdev)
 
@@ -154,4 +154,4 @@ Windows doesn't let installers pin apps to the Start menu. Pin it yourself (righ
 
 ## License
 
-BusyLightz uses the [BusyLightz Beer-Ware License](LICENSE). Use it, change it and share it however you like, as long as you keep the license notice and credit KrabbzDev. If you think it's worth it, you can buy me a beer.
+Lightz, Camera, Mute! uses the [BusyLightz Beer-Ware License](LICENSE). Use it, change it and share it however you like, as long as you keep the license notice and credit KrabbzDev. If you think it's worth it, you can buy me a beer.

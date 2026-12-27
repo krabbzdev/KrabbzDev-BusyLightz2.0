@@ -54,12 +54,12 @@ In the **Set up...** dialog, **Copy admin instructions** copies a short version 
 
 ## Transcripts (optional)
 
-[Teams Meeting Transcripts](Meeting-Transcripts.md) saves a copy of the transcript Teams makes of a meeting, for the user who turns it on. It's the only part of BusyLightz that needs a permission an administrator must approve, and it's left out unless you ask for it.
+[Teams Meeting Transcripts](Meeting-Transcripts.md) saves a copy of the transcript Teams makes of a meeting, for the user who turns it on. It's the only part of Lightz, Camera, Mute! that needs a permission an administrator must approve, and it's left out unless you ask for it.
 
 - **Permissions:** delegated Microsoft Graph `OnlineMeetings.Read` and `OnlineMeetingTranscript.Read.All`. The second needs admin consent. Users can read the transcripts of meetings they were invited to, and nothing else.
 - **With the script:** run [`scripts/New-EntraAppRegistration.ps1`](../scripts/New-EntraAppRegistration.ps1) with `-Transcripts`.
 - **By hand:** add both permissions under **API permissions > Microsoft Graph > Delegated permissions**, then **Grant admin consent**.
-- **Tenant settings:** Teams has an admin setting, *Graph API access to transcripts*. If it's off, apps get a *403* and BusyLightz says your organization turned it off.
+- **Tenant settings:** Teams has an admin setting, *Graph API access to transcripts*. If it's off, apps get a *403* and Lightz, Camera, Mute! says your organization turned it off.
 - **Think before you grant it for everyone:** the consent covers every signed-in user of the app, and any program on a PC that uses this app's client ID could ask for a user's transcripts with their sign-in. It only works for users who have also turned the feature on, but you may prefer to approve it for a pilot group first.
 
 ---

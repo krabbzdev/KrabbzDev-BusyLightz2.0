@@ -13,7 +13,7 @@ The app sends every color to every light it can see, so a light that stays dark 
 
 ## The light keeps changing back on its own
 
-Embrava Connect is probably still running and fighting the app. BusyLightz closes it when it finds it running and warns you to uninstall it, but it starts again at every sign-in until you uninstall it from **Settings > Apps**. If you're not connected to Teams yet, see [Teams Status](Teams-Status.md#without-connecting-to-teams).
+Embrava Connect is probably still running and fighting the app. Lightz, Camera, Mute! closes it when it finds it running and warns you to uninstall it, but it starts again at every sign-in until you uninstall it from **Settings > Apps**. If you're not connected to Teams yet, see [Teams Status](Teams-Status.md#without-connecting-to-teams).
 
 ## The light stays red when I'm not on a call
 
@@ -111,7 +111,7 @@ Turn them off in **Settings** (⚙ in the window, or tray menu > **Settings...**
 ## The K2 USBC Key doesn't do anything, or it clicks
 
 - Check **Settings > K2 USBC Key** says *Connected*, and that each button has an action other than **Do nothing**.
-- While BusyLightz isn't running, the K2's buttons are ordinary left and right mouse clicks. Once BusyLightz is running, its clicks are cancelled.
+- While Lightz, Camera, Mute! isn't running, the K2's buttons are ordinary left and right mouse clicks. Once Lightz, Camera, Mute! is running, its clicks are cancelled.
 
 ## My two-button key says "Not plugged in"
 

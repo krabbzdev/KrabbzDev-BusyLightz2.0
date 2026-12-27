@@ -60,7 +60,7 @@ With **Set my Teams status message while my lights are red** on in [Settings](Us
 
 ## Turning Teams off
 
-To stop BusyLightz talking to Teams without signing out, turn **Sync with Microsoft Teams** off in **Settings > Microsoft Teams**. It's on by default.
+To stop Lightz, Camera, Mute! talking to Teams without signing out, turn **Sync with Microsoft Teams** off in **Settings > Microsoft Teams**. It's on by default.
 
 - The app stops reading your Teams status, setting **Busy** during other calls, and setting a status message. Anything it had set is put back, and your own status message returns.
 - Your lights and call detection keep working. Follow Teams Status shows *Teams integration disabled* instead of a status.
@@ -71,7 +71,7 @@ The lights have the matching switch: **Control my USB lights** in Settings > Lig
 
 ## Without connecting to Teams
 
-Without connecting, BusyLightz can't read your Teams status, so **Follow Teams Status** has nothing to show. BusyLightz no longer hands the light to **Embrava Connect**: it closes Embrava Connect when it finds it running (it fights BusyLightz over the light) and warns you to uninstall it. Connect to Teams so BusyLightz shows your status itself (the [Setup Checklist](Setup-Checklist.md) helps). Picking Busy, Available or On a call, and call detection, work without Teams.
+Without connecting, Lightz, Camera, Mute! can't read your Teams status, so **Follow Teams Status** has nothing to show. Lightz, Camera, Mute! no longer hands the light to **Embrava Connect**: it closes Embrava Connect when it finds it running (it fights Lightz, Camera, Mute! over the light) and warns you to uninstall it. Connect to Teams so Lightz, Camera, Mute! shows your status itself (the [Setup Checklist](Setup-Checklist.md) helps). Picking Busy, Available or On a call, and call detection, work without Teams.
 
 If you go back to **Follow Teams Status** without being connected, the app shows a notification: *"Not connected to Microsoft Teams, so your Teams status isn't showing on the light."* It says what to do next: open the Setup Checklist if your organization's Teams app isn't set up yet, or use **Connect to Microsoft Teams** in the tray menu.
 

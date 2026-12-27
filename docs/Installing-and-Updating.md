@@ -11,7 +11,7 @@
 After installing:
 
 - The app **starts automatically when you sign in to Windows**, with its window open and an icon in the system tray.
-- There's a **Start menu** entry called *KrabbzDev-BusyLightz2.0*.
+- There's a **Start menu** entry called *Lightz, Camera, Mute!*.
 - **Pin it to Start yourself** if you like: right-click the Start menu entry > **Pin to Start**. Windows doesn't allow installers to pin apps.
 
 ## Updates
@@ -32,7 +32,7 @@ The version you're running, and when it was last updated, is shown at the bottom
 
 ## Uninstall
 
-**Settings > Apps > Installed apps > KrabbzDev-BusyLightz2.0 > Uninstall.** No admin rights needed.
+**Settings > Apps > Installed apps > Lightz, Camera, Mute! > Uninstall.** No admin rights needed.
 
 Your settings stay in `%LOCALAPPDATA%\Krabbz9999 Blynclight` and the registry key `HKEY_CURRENT_USER\Software\Krabbz9999\Blynclight App Control`. Delete them too if you want a clean slate.
 
@@ -54,9 +54,9 @@ What happens:
 - **Copies installed just for one user move over on their own.** Within a few seconds (or at their next start) they open the Program Files copy and uninstall themselves. Settings, the Teams sign-in and the log carry over, since they're kept per user.
 - **It starts at every user's sign-in**, for users who have **Start with Windows** on in Settings.
 - **Updates install in the background.** A **BusyLightz Updater** scheduled task runs as SYSTEM at startup and every hour, but only looks for a new version on the **Daily** or **Weekly** check (set machine-wide in **Settings > General > How often to check for updates**; Windows asks for an administrator to save it, since it's for everyone on the PC). When it's time, it downloads the newest all-users installer from GitHub, checks its SHA-256 against what GitHub recorded, and installs it silently. Each user's copy closes while it installs and reopens afterwards. Its log is `C:\Program Files\BusyLightz Updates\updater.log`.
-- **Check and install updates (don't wait).** Click **Check and install updates** in the tray menu (or **Check and install** in **Settings > General**). If a newer version is out, it starts the background updater straight away, and BusyLightz closes and reopens by itself on the new version. The updater runs as SYSTEM, so **no administrator is needed**: the installer lets any user start it. If you're already up to date, it says so. (A PC still on a version from before 2.36.2 asks for an administrator's permission once, until it has updated.)
-- **A notice when one's out.** When BusyLightz finds a newer version, it shows *Update available*. Click it to install now. (By hand: `schtasks /run /tn "BusyLightz Updater"`.)
-- **Uninstall** from Settings > Apps > Installed apps > BusyLightz (needs admin). It removes the updater task too.
+- **Check and install updates (don't wait).** Click **Check and install updates** in the tray menu (or **Check and install** in **Settings > General**). If a newer version is out, it starts the background updater straight away, and Lightz, Camera, Mute! closes and reopens by itself on the new version. The updater runs as SYSTEM, so **no administrator is needed**: the installer lets any user start it. If you're already up to date, it says so. (A PC still on a version from before 2.36.2 asks for an administrator's permission once, until it has updated.)
+- **A notice when one's out.** When Lightz, Camera, Mute! finds a newer version, it shows *Update available*. Click it to install now. (By hand: `schtasks /run /tn "BusyLightz Updater"`.)
+- **Uninstall** from Settings > Apps > Installed apps > Lightz, Camera, Mute! (needs admin). It removes the updater task too.
 
 ## Deploying to many PCs (IT)
 

@@ -1,8 +1,8 @@
 # Teams Meeting Transcripts
 
-BusyLightz can save a copy of the transcript Microsoft Teams makes of your Teams meetings, as a text file on your PC, and tell you when it's ready. It's **off by default**, and **for Teams meetings only**.
+Lightz, Camera, Mute! can save a copy of the transcript Microsoft Teams makes of your Teams meetings, as a text file on your PC, and tell you when it's ready. It's **off by default**, and **for Teams meetings only**.
 
-**BusyLightz doesn't record anything and doesn't start transcription.** Teams makes the transcript, and only when someone turns transcription on in that meeting (Teams tells everyone in the meeting when it does). BusyLightz saves a copy of what Teams already made, for meetings you were invited to, which Microsoft lets you read anyway. It never listens to your microphone or your calls.
+**Lightz, Camera, Mute! doesn't record anything and doesn't start transcription.** Teams makes the transcript, and only when someone turns transcription on in that meeting (Teams tells everyone in the meeting when it does). Lightz, Camera, Mute! saves a copy of what Teams already made, for meetings you were invited to, which Microsoft lets you read anyway. It never listens to your microphone or your calls.
 
 ## Turn it on (once)
 
@@ -28,13 +28,13 @@ BusyLightz can save a copy of the transcript Microsoft Teams makes of your Teams
 - **Only meetings with a transcript.** If nobody turned transcription on, there's nothing to save.
 - **Only Teams meetings.** Zoom, phone and other calls aren't included. This feature never records them.
 - **Files are plain text on your PC,** not encrypted, in your own Documents folder. They're yours to share like any other file.
-- **They're deleted after 7 days.** BusyLightz deletes the transcripts it saved once they're older than that, so they don't pile up. Change it under **Settings > Transcripts > Delete saved transcripts after** (*1 day*, *7 days*, *30 days* or *Never*). Copy or move a transcript out of the folder to keep it. Only files BusyLightz saved (named like `2026-11-20 0930 - Weekly planning.txt`) are ever deleted. How long transcripts may be kept, and who they're shared with, may be covered by your organization's or your clients' rules: ask whoever looks after that if you're not sure.
+- **They're deleted after 7 days.** Lightz, Camera, Mute! deletes the transcripts it saved once they're older than that, so they don't pile up. Change it under **Settings > Transcripts > Delete saved transcripts after** (*1 day*, *7 days*, *30 days* or *Never*). Copy or move a transcript out of the folder to keep it. Only files Lightz, Camera, Mute! saved (named like `2026-11-20 0930 - Weekly planning.txt`) are ever deleted. How long transcripts may be kept, and who they're shared with, may be covered by your organization's or your clients' rules: ask whoever looks after that if you're not sure.
 - **Microsoft decides what you can read.** You can only get transcripts of meetings you were invited to, and only while Microsoft still keeps them.
 - It checks every few minutes, for meetings that ended in the last 6 hours.
 
 ## If it doesn't work
 
-- **An administrator approves with a different account than yours:** the administrator opens **Settings > Transcripts** in BusyLightz and clicks **Admin approval...**, then signs in with their *administrator* account in the browser and approves. Nothing is signed in or stored for that account, and BusyLightz stays connected as you. Afterwards, you click **Allow access...** and sign in with *your own* account. If you pick a different account there, BusyLightz refuses and keeps yours.
+- **An administrator approves with a different account than yours:** the administrator opens **Settings > Transcripts** in Lightz, Camera, Mute! and clicks **Admin approval...**, then signs in with their *administrator* account in the browser and approves. Nothing is signed in or stored for that account, and Lightz, Camera, Mute! stays connected as you. Afterwards, you click **Allow access...** and sign in with *your own* account. If you pick a different account there, Lightz, Camera, Mute! refuses and keeps yours.
 - **The page says *Transcript access isn't allowed yet*:** click **Allow access...** and accept in the browser. If Microsoft says it needs admin approval, ask your admin.
 - **It says your organization turned off access to transcripts:** that's a Teams admin setting (*Graph API access to transcripts*). Only they can change it.
 - **No notice after a meeting:** was transcription on in the meeting? Is **Save a transcript of my Teams meetings** on? Did you decline the meeting? Give it 5 to 10 minutes after the meeting ends.
