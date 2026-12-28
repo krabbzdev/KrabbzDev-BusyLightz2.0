@@ -111,6 +111,16 @@ static class DeckSmoke
                 Pump(400);
                 Check("The deck with meetings is on a screen", deck.Width > 600, deck.Width + "x" + deck.Height);
                 Save(deck, Path.Combine(outDir, "deck-meetings.png"));
+                // Text 1.5 times bigger (what a scaled display did to it): it must still fit, so look at this picture.
+                DeckFont.Boost = 1.5f;
+                deck.Rebuild();
+                deck.ShowSample(sample, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Teams");
+                Pump(400);
+                Save(deck, Path.Combine(outDir, "deck-big-text.png"));
+                DeckFont.Boost = 1f;
+                deck.Rebuild();
+                deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
+                Pump(300);
                 deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.NeedAccess }, new MeetingState { Muted = false, CameraOn = false }, "Zoom");
                 Pump(300);
                 Save(deck, Path.Combine(outDir, "deck-needs-access.png"));

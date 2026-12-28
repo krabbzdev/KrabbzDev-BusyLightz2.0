@@ -228,12 +228,44 @@ namespace Krabbz.Blynclight
     // scaling (125%, 150%) while the tiles and cards do not, which cut the text off.
     static class DeckFont
     {
+        // Test hook: makes all deck text this much bigger, to prove the layout still fits (1 = normal).
+        public static float Boost = 1f;
+
         public static Font Make(string family, float points, FontStyle style)
         {
-            return new Font(family, points * 96f / 72f, style, GraphicsUnit.Pixel);
+            return new Font(family, points * Boost * 96f / 72f, style, GraphicsUnit.Pixel);
         }
 
         public static Font Make(string family, float points) { return Make(family, points, FontStyle.Regular); }
+
+        // Draws text in the font, made smaller (down to 60%) if it wouldn't fit the box, so nothing is cut off whatever
+        // the text size. One line unless the flags ask for WordBreak. Returns the height the text took.
+        public static int Draw(Graphics g, string text, Font font, Rectangle box, Color color, TextFormatFlags flags)
+        {
+            if (string.IsNullOrEmpty(text) || box.Width < 2 || box.Height < 2) return 0;
+            bool wrap = (flags & TextFormatFlags.WordBreak) != 0;
+            Font use = font;
+            bool own = false;
+            try
+            {
+                for (float f = 1f; f >= 0.6f; f -= 0.05f)
+                {
+                    if (f < 1f)
+                    {
+                        if (own) use.Dispose();
+                        use = new Font(font.FontFamily, font.Size * f, font.Style, GraphicsUnit.Pixel);
+                        own = true;
+                    }
+                    var plain = flags & ~TextFormatFlags.EndEllipsis;
+                    var size = TextRenderer.MeasureText(g, text, use, new Size(wrap ? box.Width : int.MaxValue / 2, int.MaxValue / 2), plain);
+                    if (size.Height <= box.Height && (wrap || size.Width <= box.Width)) break;
+                }
+                TextRenderer.DrawText(g, text, use, box, color, flags);
+                var used = TextRenderer.MeasureText(g, text, use, new Size(wrap ? box.Width : int.MaxValue / 2, box.Height), flags & ~TextFormatFlags.EndEllipsis);
+                return Math.Min(used.Height, box.Height);
+            }
+            finally { if (own) use.Dispose(); }
+        }
     }
 
     class DeckTile : PaintedControl
@@ -253,11 +285,11 @@ namespace Krabbz.Blynclight
 
         void MakeFonts()
         {
-            if (iconFont != null && fontsFor == Scale) return;
+            if (iconFont != null && fontsFor == Scale * DeckFont.Boost) return;
             if (iconFont != null) { iconFont.Dispose(); labelFont.Dispose(); }
             iconFont = DeckFont.Make("Segoe UI Emoji", 20f * Scale);
             labelFont = DeckFont.Make("Segoe UI", 9f * Scale, FontStyle.Bold);
-            fontsFor = Scale;
+            fontsFor = Scale * DeckFont.Boost;
         }
 
         protected override void Dispose(bool disposing)
@@ -286,11 +318,11 @@ namespace Krabbz.Blynclight
             else text = Dimmed ? p.Muted : p.Text;
             Theme.FillRounded(g, r, 10, fill, hover ? p.Accent : (Base.HasValue ? fill : p.Border));
             int iconH = (int)(Height * 0.55);
-            TextRenderer.DrawText(g, Armed ? "\u26A0" : Icon, iconFont, new Rectangle(0, (int)(4 * Scale), Width, iconH), text,
+            DeckFont.Draw(g, Armed ? "\u26A0" : Icon, iconFont, new Rectangle(0, (int)(4 * Scale), Width, iconH), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             string label = Armed ? "Click again" : (StateLabel ?? Label);
-            int labelH = (int)(20 * Scale);
-            TextRenderer.DrawText(g, label, labelFont, new Rectangle(2, Height - labelH - (int)(4 * Scale), Width - 4, labelH), text,
+            int labelH = (int)(22 * Scale);
+            DeckFont.Draw(g, label, labelFont, new Rectangle(2, Height - labelH - (int)(4 * Scale), Width - 4, labelH), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
@@ -353,13 +385,13 @@ namespace Krabbz.Blynclight
 
         void MakeFonts()
         {
-            if (small != null && fontsFor == Scale) return;
+            if (small != null && fontsFor == Scale * DeckFont.Boost) return;
             DisposeFonts();
             small = DeckFont.Make("Segoe UI", 8f * Scale);
             body = DeckFont.Make("Segoe UI", 9f * Scale);
             bold = DeckFont.Make("Segoe UI", 10f * Scale, FontStyle.Bold);
             head = DeckFont.Make("Segoe UI", 8f * Scale, FontStyle.Bold);
-            fontsFor = Scale;
+            fontsFor = Scale * DeckFont.Boost;
         }
 
         void DisposeFonts()
@@ -398,14 +430,13 @@ namespace Krabbz.Blynclight
             var now = DateTime.UtcNow;
             var next = Next;
             string headText = next != null && next.StartUtc <= now ? "NOW" : "UP NEXT";
-            TextRenderer.DrawText(g, headText, head, new Rectangle(area.X, area.Y, area.Width, (int)(16 * Scale)), p.Accent, TextFormatFlags.NoPadding);
+            DeckFont.Draw(g, headText, head, new Rectangle(area.X, area.Y, area.Width, (int)(16 * Scale)), p.Accent, TextFormatFlags.NoPadding);
             int y = area.Y + (int)(20 * Scale);
             Action<string, Font, Color, int> line = delegate(string text, Font font, Color color, int maxH)
             {
                 var r = new Rectangle(area.X, y, area.Width, maxH);
-                var size = TextRenderer.MeasureText(g, text, font, new Size(area.Width, maxH), Wrap);
-                TextRenderer.DrawText(g, text, font, r, color, Wrap);
-                y += Math.Min(size.Height, maxH) + (int)(2 * Scale);
+                int used = DeckFont.Draw(g, text, font, r, color, Wrap);
+                y += used + (int)(3 * Scale);
             };
             if (Data.Status != DeckAgendaData.Ok)
             {
@@ -424,7 +455,7 @@ namespace Krabbz.Blynclight
             line(AgendaDraw.Times(next), small, p.Muted, (int)(18 * Scale));
             string app = DeckAgendaStyle.AppOf(next);
             string count = DeckAgenda.Countdown(next.StartUtc, next.EndUtc, now);
-            TextRenderer.DrawText(g, count, body, new Rectangle(area.X, y, area.Width, (int)(20 * Scale)), p.Accent, TextFormatFlags.NoPadding);
+            DeckFont.Draw(g, count, body, new Rectangle(area.X, y, area.Width, (int)(20 * Scale)), p.Accent, TextFormatFlags.NoPadding);
             if (app != null)
             {
                 int w = TextRenderer.MeasureText(g, count, body).Width + (int)(8 * Scale);
@@ -487,17 +518,17 @@ namespace Krabbz.Blynclight
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         }
 
-        public int RowH { get { return (int)(26 * Scale); } }
-        public int HeadH { get { return (int)(16 * Scale); } }
+        public int RowH { get { return (int)(28 * Scale); } }
+        public int HeadH { get { return (int)(18 * Scale); } }
         public int WantedHeight { get { return Rows.Count == 0 ? 0 : HeadH + Rows.Count * (RowH + (int)(3 * Scale)); } }
 
         void MakeFonts()
         {
-            if (small != null && fontsFor == Scale) return;
+            if (small != null && fontsFor == Scale * DeckFont.Boost) return;
             if (small != null) { small.Dispose(); bold.Dispose(); }
             small = DeckFont.Make("Segoe UI", 8f * Scale);
             bold = DeckFont.Make("Segoe UI", 8f * Scale, FontStyle.Bold);
-            fontsFor = Scale;
+            fontsFor = Scale * DeckFont.Boost;
         }
 
         protected override void Dispose(bool disposing)
@@ -516,33 +547,33 @@ namespace Krabbz.Blynclight
             joins.Clear();
             if (Rows.Count == 0) return;
             const TextFormatFlags One = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
-            TextRenderer.DrawText(g, "LATER TODAY", bold, new Rectangle(0, 0, Width, HeadH), p.Muted, TextFormatFlags.NoPadding);
+            DeckFont.Draw(g, "LATER TODAY", bold, new Rectangle(0, 0, Width, HeadH), p.Muted, TextFormatFlags.NoPadding);
             var now = DateTime.UtcNow;
             int y = HeadH;
             foreach (var m in Rows)
             {
                 var row = new Rectangle(0, y, Width - 1, RowH);
                 Theme.FillRounded(g, row, 8, p.Tile, p.Border);
-                int x = (int)(8 * Scale), timeW = (int)(64 * Scale);
-                TextRenderer.DrawText(g, m.StartUtc.ToLocalTime().ToShortTimeString(), bold, new Rectangle(x, y, timeW, RowH), p.Accent, One);
+                int x = (int)(8 * Scale), timeW = (int)(72 * Scale);
+                DeckFont.Draw(g, m.StartUtc.ToLocalTime().ToShortTimeString(), bold, new Rectangle(x, y, timeW, RowH), p.Accent, One);
                 int right = row.Right - (int)(6 * Scale);
                 if (!string.IsNullOrEmpty(m.JoinUrl))
                 {
                     string app = DeckAgendaStyle.AppOf(m);
                     Color back, fore;
                     DeckAgendaStyle.JoinColors(app, p.Accent, p.Tile, out back, out fore);
-                    int w = (int)(48 * Scale), h = RowH - (int)(8 * Scale);
+                    int w = (int)(52 * Scale), h = RowH - (int)(6 * Scale);
                     var jr = new Rectangle(right - w, y + (RowH - h) / 2, w, h);
                     Theme.FillRounded(g, jr, h / 2, back, back);
-                    TextRenderer.DrawText(g, "Join", bold, jr, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    DeckFont.Draw(g, "Join", bold, jr, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                     joins.Add(new KeyValuePair<Rectangle, CalendarMeeting>(jr, m));
                     right = jr.Left - (int)(6 * Scale);
                 }
                 string count = DeckAgenda.Countdown(m.StartUtc, m.EndUtc, now);
                 int cw = (int)(78 * Scale);
-                TextRenderer.DrawText(g, count, small, new Rectangle(right - cw, y, cw, RowH), p.Muted, One | TextFormatFlags.Right);
+                DeckFont.Draw(g, count, small, new Rectangle(right - cw, y, cw, RowH), p.Muted, One | TextFormatFlags.Right);
                 right -= cw + (int)(4 * Scale);
-                TextRenderer.DrawText(g, DeckAgenda.Shorten(m.Subject, 48), small, new Rectangle(x + timeW, y, Math.Max(10, right - x - timeW), RowH), p.Text, One);
+                DeckFont.Draw(g, DeckAgenda.Shorten(m.Subject, 48), small, new Rectangle(x + timeW, y, Math.Max(10, right - x - timeW), RowH), p.Text, One);
                 y += RowH + (int)(3 * Scale);
             }
         }
