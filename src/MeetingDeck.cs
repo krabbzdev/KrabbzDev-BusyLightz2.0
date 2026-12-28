@@ -423,20 +423,23 @@ namespace Krabbz.Blynclight
             else text = Dimmed ? p.Muted : p.Text;
             if (Keypad) DrawKey(g, fill);
             else Theme.FillRounded(g, r, 10, fill, hover ? p.Accent : (Base.HasValue ? fill : p.Border));
-            int iconH = (int)(Height * (Keypad ? 0.62 : 0.55));
+            // The icon and its label sit close together as one group, centred in the tile.
+            int iconBox = (int)(34 * Scale);                       // the icon's room (the icon itself is unchanged in size)
+            int labelH = (int)Math.Ceiling(labelFont.Size * 1.5f);
+            int between = (int)(2 * Scale);
+            int groupH = iconBox + between + labelH;
+            int top = Math.Max(2, (Height - groupH) / 2 + (Keypad ? 0 : 1));
             if (Picture != null && !Armed)
             {
-                int side = Math.Max(8, (int)((iconH - (int)(4 * Scale)) * IconScale));
-                var fit = DeckIcon.FitTo(Picture.Width, Picture.Height, side);
-                var spot = new Rectangle((Width - fit.Width) / 2, (int)(4 * Scale) + (iconH - fit.Height) / 2, fit.Width, fit.Height);
+                var fit = DeckIcon.FitTo(Picture.Width, Picture.Height, Math.Max(8, iconBox - 2));
+                var spot = new Rectangle((Width - fit.Width) / 2, top + (iconBox - fit.Height) / 2, fit.Width, fit.Height);
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                 g.DrawImage(Picture, spot);
             }
-            else DeckFont.Draw(g, Armed ? "\u26A0" : DeckIcon.IsPicture(Icon) ? "\u2B50" : Icon, iconFont, new Rectangle(0, (int)(4 * Scale), Width, iconH), text,
+            else DeckFont.Draw(g, Armed ? "\u26A0" : DeckIcon.IsPicture(Icon) ? "\u2B50" : Icon, iconFont, new Rectangle(0, top, Width, iconBox), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             string label = Armed ? "Click again" : (StateLabel ?? Label);
-            int labelH = (int)(22 * Scale);
-            DeckFont.Draw(g, label, labelFont, new Rectangle(2, Height - labelH - (int)(4 * Scale), Width - 4, labelH), text,
+            DeckFont.Draw(g, label, labelFont, new Rectangle(2, top + iconBox + between, Width - 4, labelH), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
