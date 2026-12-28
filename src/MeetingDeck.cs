@@ -268,9 +268,89 @@ namespace Krabbz.Blynclight
         }
     }
 
+    // Picture icons for custom buttons: small PNGs kept beside the settings, loaded once and shared.
+    static class DeckPictures
+    {
+        static readonly Dictionary<string, Image> cache = new Dictionary<string, Image>();
+
+        public static string Folder
+        {
+            get { return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Krabbz9999 Blynclight", "deck-icons"); }
+        }
+
+        static string PathOf(string icon) { return System.IO.Path.Combine(Folder, icon.Substring(DeckIcon.Prefix.Length) + ".png"); }
+
+        // The picture for an icon like "img:1a2b3c4d", or null if it isn't one or can't be read (the tile then shows the star).
+        public static Image Load(string icon)
+        {
+            if (!DeckIcon.IsValidPicture(icon)) return null;
+            lock (cache)
+            {
+                Image image;
+                if (cache.TryGetValue(icon, out image)) return image;
+                try
+                {
+                    string path = PathOf(icon);
+                    if (System.IO.File.Exists(path))
+                        using (var stream = new System.IO.MemoryStream(System.IO.File.ReadAllBytes(path)))
+                        using (var loaded = Image.FromStream(stream))
+                            image = new Bitmap(loaded);   // a copy, so the file isn't held open
+                }
+                catch (Exception ex) { Program.LogError("Loading a button picture", ex); image = null; }
+                cache[icon] = image;
+                return image;
+            }
+        }
+
+        // Reads the user's picture file, scales it down to at most 128 pixels and keeps it for the button.
+        // Returns null if it worked, else what to tell the user.
+        public static string Import(string file, string id)
+        {
+            try
+            {
+                var info = new System.IO.FileInfo(file);
+                if (!info.Exists) return "That file isn't there.";
+                if (info.Length > 8 * 1024 * 1024) return "That picture is too big (over 8 MB).";
+                Image source;
+                using (var stream = new System.IO.MemoryStream(System.IO.File.ReadAllBytes(file)))
+                using (var loaded = Image.FromStream(stream)) source = new Bitmap(loaded);
+                using (source)
+                {
+                    var size = DeckIcon.FitTo(source.Width, source.Height, DeckIcon.MaxPictureSide);
+                    using (var small = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                    {
+                        using (var g = Graphics.FromImage(small))
+                        {
+                            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                            g.Clear(Color.Transparent);
+                            g.DrawImage(source, 0, 0, size.Width, size.Height);
+                        }
+                        System.IO.Directory.CreateDirectory(Folder);
+                        string target = PathOf(DeckIcon.PictureOf(id));
+                        string temp = target + ".tmp";
+                        small.Save(temp, System.Drawing.Imaging.ImageFormat.Png);
+                        System.IO.File.Copy(temp, target, true);
+                        System.IO.File.Delete(temp);
+                    }
+                }
+                lock (cache) cache.Remove(DeckIcon.PictureOf(id));
+                return null;
+            }
+            catch (OutOfMemoryException) { return "That isn't a picture the app can read. Use a PNG, JPG, GIF or BMP."; }
+            catch (ArgumentException) { return "That isn't a picture the app can read. Use a PNG, JPG, GIF or BMP."; }
+            catch (Exception ex) { Program.LogError("Importing a button picture", ex); return "Couldn't use that picture. See the log."; }
+        }
+
+        public static void Forget(string icon)
+        {
+            lock (cache) cache.Remove(icon);
+        }
+    }
+
     class DeckTile : PaintedControl
     {
         public string Icon, Label;
+        public Image Picture;      // a picture icon, if the button has one (shared, not ours to dispose)
         public DeckPalette Palette;
         public Color? Fill;        // set while the meeting state colours this tile
         public string StateLabel;  // replaces Label while the state colours this tile
@@ -318,7 +398,15 @@ namespace Krabbz.Blynclight
             else text = Dimmed ? p.Muted : p.Text;
             Theme.FillRounded(g, r, 10, fill, hover ? p.Accent : (Base.HasValue ? fill : p.Border));
             int iconH = (int)(Height * 0.55);
-            DeckFont.Draw(g, Armed ? "\u26A0" : Icon, iconFont, new Rectangle(0, (int)(4 * Scale), Width, iconH), text,
+            if (Picture != null && !Armed)
+            {
+                int side = Math.Max(8, iconH - (int)(4 * Scale));
+                var fit = DeckIcon.FitTo(Picture.Width, Picture.Height, side);
+                var spot = new Rectangle((Width - fit.Width) / 2, (int)(4 * Scale) + (iconH - fit.Height) / 2, fit.Width, fit.Height);
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.DrawImage(Picture, spot);
+            }
+            else DeckFont.Draw(g, Armed ? "\u26A0" : DeckIcon.IsPicture(Icon) ? "\u2B50" : Icon, iconFont, new Rectangle(0, (int)(4 * Scale), Width, iconH), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             string label = Armed ? "Click again" : (StateLabel ?? Label);
             int labelH = (int)(22 * Scale);
@@ -596,9 +684,53 @@ namespace Krabbz.Blynclight
     }
 
     // The deck window: always on top, tool window, never activated.
+    // The corner handle for resizing the deck: drag it and the whole deck (tiles, text, cards) scales; the size is kept.
+    class DeckGrip : Control
+    {
+        public Action<int> Dragged;   // screen distance moved right since the press
+        public Action Released;
+        public Color Line = Color.Gray;
+        bool down;
+        int startX;
+
+        public DeckGrip()
+        {
+            Cursor = Cursors.SizeNWSE;
+            Size = new Size(16, 16);
+            BackColor = Color.Transparent;
+            SetStyle(ControlStyles.SupportsTransparentBackColor, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            using (var pen = new Pen(Line, 1.5f))
+                for (int i = 1; i <= 3; i++)
+                    e.Graphics.DrawLine(pen, Width - 2, Height - 2 - i * 4, Width - 2 - i * 4, Height - 2);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left) { down = true; startX = Cursor.Position.X; Capture = true; }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (down && Dragged != null) Dragged(Cursor.Position.X - startX);
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (down) { down = false; Capture = false; if (Released != null) Released(); }
+            base.OnMouseUp(e);
+        }
+    }
+
     class MeetingDeckForm : Form
     {
-        const int Gap = 8, Pad = 10, HeaderH = 30, StatusH = 22, Columns = 4;
+        const int Gap = 8, Pad = 10, HeaderH = 30, StatusH = 22;
+        int Columns = DeckLayout.DefaultColumns;   // buttons per row, from the setting
         int TileW = 120, TileH = 102;   // set from the deck size in Rebuild
         const int WsExNoActivate = 0x08000000, WsExToolWindow = 0x00000080, WsExTopmost = 0x00000008;
         const int WmNcLButtonDown = 0xA1, HtCaption = 2;
@@ -615,6 +747,8 @@ namespace Krabbz.Blynclight
         DeckAgendaData agenda = new DeckAgendaData();
         int calendarBusy;
         readonly Label mini = new Label();
+        readonly DeckGrip grip = new DeckGrip();
+        int dragStartSize, dragStartWidth, dragLastSize;
         readonly System.Windows.Forms.Timer weatherTimer = new System.Windows.Forms.Timer { Interval = 15 * 60 * 1000 };
         List<MeetingApp> appsOpen = new List<MeetingApp>();
         string weatherText = "";
@@ -657,6 +791,10 @@ namespace Krabbz.Blynclight
             mini.Cursor = Cursors.Hand;
             mini.Click += delegate { ToggleCollapsed(); };
             Controls.Add(mini);
+            grip.Dragged = delegate(int dx) { Program.Guard("Meeting controls size", () => ResizeBy(dx)); };
+            grip.Released = delegate { dragStartWidth = 0; };
+            Controls.Add(grip);
+            ClientSizeChanged += delegate { PlaceGrip(); };
             weatherTimer.Tick += delegate { Program.Guard("Meeting controls weather", RefreshWeather); };
             card.JoinClicked = JoinMeeting;
             card.FixClicked = FixCalendar;
@@ -756,11 +894,13 @@ namespace Krabbz.Blynclight
             palette = Resolve(AppSettings.DeckTheme);
             BackColor = palette.Back;
             close.ForeColor = palette.Muted;
+            grip.Line = palette.Muted;
             mini.ForeColor = palette.Muted;
             mini.Text = AppSettings.DeckCollapsed ? "\u25A2" : "\u2013";
             foreach (var tile in tiles) { Controls.Remove(tile); tile.Dispose(); }
             tiles.Clear();
             items = BuildItems();
+            Columns = AppSettings.DeckColumns;
             float scale = AppSettings.DeckSize / 100f;
             TileW = (int)(96 * scale);
             TileH = (int)(82 * scale);
@@ -788,6 +928,7 @@ namespace Krabbz.Blynclight
                 var tile = new DeckTile
                 {
                     Icon = items[i].Icon,
+                    Picture = DeckPictures.Load(items[i].Icon),
                     Label = items[i].Label,
                     Palette = palette,
                     Scale = scale,
@@ -1296,6 +1437,36 @@ namespace Krabbz.Blynclight
             menu.Show(screen);
         }
 
+        void PlaceGrip()
+        {
+            grip.Visible = !AppSettings.DeckCollapsed;
+            grip.Location = new Point(ClientSize.Width - grip.Width - 1, ClientSize.Height - grip.Height - 1);
+            grip.BringToFront();
+        }
+
+        // Dragging the corner: the deck follows the mouse, in whole percents, and the size is kept (it is the Size setting).
+        void ResizeBy(int dx)
+        {
+            if (dragStartWidth <= 0)
+            {
+                dragStartWidth = ClientSize.Width;
+                dragStartSize = AppSettings.DeckSize;
+                dragLastSize = dragStartSize;
+            }
+            int size = DeckLayout.SizeForWidth(dragStartSize, dragStartWidth, dragStartWidth + dx);
+            if (Math.Abs(size - dragLastSize) < 2 && size != DeckLayout.MinSize && size != DeckLayout.MaxSize) return;
+            if (size == dragLastSize) return;
+            dragLastSize = size;
+            AppSettings.DeckSize = size;
+            Rebuild();
+        }
+
+        void ResetSize()
+        {
+            AppSettings.DeckSize = DeckLayout.DefaultSize;
+            Rebuild();
+        }
+
         void ShowDeckMenu(Point screen)
         {
             var menu = new ContextMenuStrip();
@@ -1309,6 +1480,7 @@ namespace Krabbz.Blynclight
             if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Settings...", null, delegate { OpenDeckSettings(); });
             menu.Items.Add("Hotkeys...", null, delegate { OpenDeckSettings(); });
+            menu.Items.Add("Reset size (drag the corner to resize)", null, delegate { ResetSize(); });
             menu.Items.Add(AppSettings.DeckCollapsed ? "Expand" : "Minimize", null, delegate { ToggleCollapsed(); });
             menu.Items.Add("Copy meeting info (troubleshooting)", null, delegate { CopyMeetingInfo(); });
             menu.Items.Add("Open log folder", null, delegate { OpenLogFolder(); });

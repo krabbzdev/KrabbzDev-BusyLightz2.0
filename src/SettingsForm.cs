@@ -213,6 +213,21 @@ namespace Krabbz.Blynclight
             Add(sizePicker);
             y += 30 + RowGap;
 
+            var columnsLabel = new Label { Text = "Buttons per row", AutoSize = true, Location = new Point(24, y + 4) };
+            Add(columnsLabel);
+            Info(columnsLabel, "How many buttons sit side by side. Raise it to fit more of your own buttons on a row.");
+            var columnsPicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(350, y, 130, 30) };
+            for (int c = DeckLayout.MinColumns; c <= DeckLayout.MaxColumns; c++) columnsPicker.Items.Add(c.ToString());
+            columnsPicker.SelectedIndex = AppSettings.DeckColumns - DeckLayout.MinColumns;
+            columnsPicker.SelectedIndexChanged += delegate
+            {
+                if (columnsPicker.SelectedIndex < 0) return;
+                AppSettings.DeckColumns = DeckLayout.MinColumns + columnsPicker.SelectedIndex;
+                tray.ApplySettings();
+            };
+            Add(columnsPicker);
+            y += 30 + RowGap;
+
             var opacityLabel = new Label { Text = "Opacity", AutoSize = true, Location = new Point(24, y + 4) };
             Add(opacityLabel);
             Info(opacityLabel, "How solid the deck is. Lower it to see what is behind it.");
@@ -1691,7 +1706,7 @@ namespace Krabbz.Blynclight
         {
             int keep = customList.SelectedIndex;
             customList.Items.Clear();
-            foreach (var b in customButtons) customList.Items.Add(b.Icon + "  " + b.Label + "   (" + CustomButton.KindText(b.Kind) + ")");
+            foreach (var b in customButtons) customList.Items.Add((DeckIcon.IsPicture(b.Icon) ? "\U0001F5BC" : b.Icon) + "  " + b.Label + "   (" + CustomButton.KindText(b.Kind) + ")");
             if (customButtons.Count > 0) customList.SelectedIndex = Math.Max(0, Math.Min(keep, customButtons.Count - 1));
             UpdateCustomButtons();
             if (buttonUp != null) RefreshButtonList(null);

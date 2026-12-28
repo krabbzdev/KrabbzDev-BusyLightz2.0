@@ -269,6 +269,9 @@ namespace Krabbz.Blynclight
     // The order, size and per-button looks of the deck. No Windows calls, so it is unit tested.
     static class DeckLayout
     {
+        public const int MinColumns = 3, MaxColumns = 6, DefaultColumns = 4;
+        public static int ClampColumns(int value) { return value < MinColumns ? MinColumns : value > MaxColumns ? MaxColumns : value; }
+
         public const int DefaultSize = 125, MinSize = 70, MaxSize = 200;
         public static readonly string[] SizeNames = { "Normal", "Large", "Extra large" };
         public static readonly int[] SizePercents = { 100, 125, 150 };
@@ -280,6 +283,14 @@ namespace Krabbz.Blynclight
             new[] { "Green", "#15803D" }, new[] { "Purple", "#6D28D9" }, new[] { "Pink", "#BE185D" }, new[] { "Red", "#B91C1C" },
             new[] { "Orange", "#C2410C" }, new[] { "Amber", "#B45309" }, new[] { "Slate", "#334155" }, new[] { "Black", "#111111" },
         };
+
+        // The size percent that makes a deck currently startPercent wide (startWidth) become newWidth wide. The deck's width
+        // is in proportion to its size, so dragging a corner to a new width is a new size.
+        public static int SizeForWidth(int startPercent, int startWidth, int newWidth)
+        {
+            if (startWidth <= 0 || newWidth <= 0) return ClampSize(startPercent);
+            return ClampSize((int)Math.Round(startPercent * (double)newWidth / startWidth));
+        }
 
         public static int ClampSize(int percent) { return Math.Max(MinSize, Math.Min(MaxSize, percent)); }
 
@@ -775,6 +786,27 @@ namespace Krabbz.Blynclight
     }
 
     // A button the user added: opens something, or sends keys.
+    // A custom button's icon is an emoji or a short text, or a picture the user chose ("img:" and the button's id; the
+    // picture itself is a small PNG the app keeps beside its settings).
+    static class DeckIcon
+    {
+        public const string Prefix = "img:";
+        public const int MaxPictureSide = 128;
+        static readonly Regex PictureOk = new Regex("^img:[0-9a-f]{8}$");
+
+        public static bool IsPicture(string icon) { return icon != null && icon.StartsWith(Prefix, StringComparison.Ordinal); }
+        public static bool IsValidPicture(string icon) { return icon != null && PictureOk.IsMatch(icon); }
+        public static string PictureOf(string id) { return Prefix + id; }
+
+        // Size to scale a picture to so it fits in a square of side max, never bigger than it is.
+        public static Size FitTo(int width, int height, int max)
+        {
+            if (width <= 0 || height <= 0 || max <= 0) return new Size(1, 1);
+            double f = Math.Min(1.0, Math.Min((double)max / width, (double)max / height));
+            return new Size(Math.Max(1, (int)Math.Round(width * f)), Math.Max(1, (int)Math.Round(height * f)));
+        }
+    }
+
     class CustomButton
     {
         public const int Max = 16;
@@ -802,6 +834,7 @@ namespace Krabbz.Blynclight
         public string Problem()
         {
             if (string.IsNullOrWhiteSpace(Label)) return "Give the button a label.";
+            if (DeckIcon.IsPicture(Icon) && !DeckIcon.IsValidPicture(Icon)) return "The picture is damaged. Choose it again.";
             if (Array.IndexOf(Kinds, Kind) < 0) return "Pick what the button does.";
             string t = (Target ?? "").Trim();
             if (t.Length == 0)
@@ -841,7 +874,7 @@ namespace Krabbz.Blynclight
         {
             var sb = new StringBuilder();
             foreach (var b in buttons)
-                sb.Append(Clean(b.Id, 16)).Append('\t').Append(Clean(b.Icon, 8)).Append('\t').Append(Clean(b.Label, 24)).Append('\t')
+                sb.Append(Clean(b.Id, 16)).Append('\t').Append(Clean(b.Icon, 12)).Append('\t').Append(Clean(b.Label, 24)).Append('\t')
                   .Append(Clean(b.Kind, 16)).Append('\t').Append(Clean(b.Target, 1000)).Append('\t').Append(Clean(b.Hotkeys, 80)).Append('\n');
             return sb.ToString();
         }

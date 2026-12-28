@@ -339,6 +339,29 @@ static class DeckModelTests
         Check("Other fields are still held when one is unclear", MeetingState.Parse(new[] { B("Mute"), B("Unmute"), B("Stop Video") }).MergedOver(old).CameraOn == true);
     }
 
+    static void Pictures()
+    {
+        Check("img: is a picture icon", DeckIcon.IsPicture("img:1a2b3c4d") && !DeckIcon.IsPicture("\u2B50") && !DeckIcon.IsPicture(null));
+        Check("Only img: and 8 hex digits is valid", DeckIcon.IsValidPicture("img:1a2b3c4d") && !DeckIcon.IsValidPicture("img:../../x") && !DeckIcon.IsValidPicture("img:1A2B3C4D") && !DeckIcon.IsValidPicture("img:1a2b3c"));
+        var big = DeckIcon.FitTo(512, 256, 128);
+        Check("Big pictures shrink keeping their shape", big.Width == 128 && big.Height == 64);
+        var small = DeckIcon.FitTo(40, 30, 128);
+        Check("Small pictures are not enlarged", small.Width == 40 && small.Height == 30);
+        Check("Bad sizes give 1x1", DeckIcon.FitTo(0, 10, 128).Width == 1);
+        var b = new CustomButton { Id = "a1b2c3d4", Icon = "img:a1b2c3d4", Label = "Hud", Kind = CustomButton.Url, Target = "https://example.com/" };
+        Check("A picture button is fine", b.Problem() == null);
+        b.Icon = "img:../x";
+        Check("A damaged picture name is a problem", b.Problem() != null);
+        b.Icon = "img:a1b2c3d4";
+        var back = CustomButton.Deserialize(CustomButton.Serialize(new List<CustomButton> { b }));
+        Check("A picture icon survives saving", back.Count == 1 && back[0].Icon == "img:a1b2c3d4");
+        Check("Dragging wider makes the deck bigger", DeckLayout.SizeForWidth(100, 500, 600) == 120);
+        Check("Dragging narrower shrinks it", DeckLayout.SizeForWidth(100, 500, 400) == 80);
+        Check("Size stays between the limits", DeckLayout.SizeForWidth(100, 500, 5000) == DeckLayout.MaxSize && DeckLayout.SizeForWidth(100, 500, 10) == DeckLayout.MinSize);
+        Check("Bad widths keep the size", DeckLayout.SizeForWidth(125, 0, 300) == 125);
+        Check("Columns are kept between 3 and 6", DeckLayout.ClampColumns(1) == 3 && DeckLayout.ClampColumns(9) == 6 && DeckLayout.ClampColumns(5) == 5);
+    }
+
     static void Mute()
     {
         // What is shown
@@ -393,6 +416,7 @@ static class DeckModelTests
         Custom();
         RealNames();
         Mute();
+        Pictures();
         Themes();
         Looks();
         Hotkeys();

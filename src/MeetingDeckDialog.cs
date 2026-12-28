@@ -22,6 +22,7 @@ namespace Krabbz.Blynclight
         readonly TextBox target = new TextBox();
         readonly TextBox hotkey = new TextBox();
         readonly Button browse = new Button { Text = "Browse..." };
+        readonly Button picture = new Button { Text = "Picture..." };
         readonly Label hint = new Label { AutoSize = false };
         readonly Label problem = new Label { AutoSize = false, ForeColor = Color.Firebrick };
 
@@ -38,6 +39,9 @@ namespace Krabbz.Blynclight
 
             Controls.Add(new Label { Text = "Icon", AutoSize = true, Location = new Point(20, 24) });
             icon.Bounds = new Rectangle(120, 18, 90, 32);
+            picture.Bounds = new Rectangle(218, 17, 110, 32);
+            picture.Click += delegate { ChoosePicture(); };
+            Controls.Add(picture);
             icon.Items.AddRange(IconChoices);
             icon.Text = button.Icon;
             Controls.Add(icon);
@@ -94,6 +98,20 @@ namespace Krabbz.Blynclight
                 : k == CustomButton.Url ? "A web address, like https://example.com."
                 : k == CustomButton.Keys ? "Keys like Ctrl+Shift+S, sent to the window you're in."
                 : "Keys like Ctrl+Shift+S, sent to your Zoom or Teams meeting.";
+        }
+
+        // Lets the user pick a picture file as the icon. It's copied (small) beside the app's settings.
+        void ChoosePicture()
+        {
+            using (var dialog = new OpenFileDialog { Title = "Choose a picture for the button", CheckFileExists = true, Filter = "Pictures|*.png;*.jpg;*.jpeg;*.gif;*.bmp|All files|*.*" })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                if (string.IsNullOrEmpty(button.Id)) button.Id = CustomButton.NewId();
+                string failed = DeckPictures.Import(dialog.FileName, button.Id);
+                if (failed != null) { problem.Text = failed; return; }
+                problem.Text = "";
+                icon.Text = DeckIcon.PictureOf(button.Id);
+            }
         }
 
         void Browse()

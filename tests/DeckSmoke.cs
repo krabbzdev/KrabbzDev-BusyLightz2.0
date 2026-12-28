@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -118,6 +119,34 @@ static class DeckSmoke
                 Pump(400);
                 Save(deck, Path.Combine(outDir, "deck-big-text.png"));
                 DeckFont.Boost = 1f;
+                deck.Rebuild();
+                deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
+                Pump(300);
+                // Two own buttons with made-up picture icons, five buttons to a row.
+                string pic = Path.Combine(outDir, "made-up-icon.png");
+                using (var bmp = new Bitmap(200, 100))
+                {
+                    using (var g = Graphics.FromImage(bmp)) { g.Clear(Color.Transparent); g.FillEllipse(Brushes.OrangeRed, 10, 5, 90, 90); g.FillEllipse(Brushes.Gold, 100, 5, 90, 90); }
+                    bmp.Save(pic, System.Drawing.Imaging.ImageFormat.Png);
+                }
+                Check("A picture imports", DeckPictures.Import(pic, "deadbeef") == null);
+                Check("An imported picture loads", DeckPictures.Load("img:deadbeef") != null);
+                Check("A missing file is refused", DeckPictures.Import(Path.Combine(outDir, "nope.png"), "deadbeef") != null);
+                var customs = new List<CustomButton>
+                {
+                    new CustomButton { Id = "deadbeef", Icon = "img:deadbeef", Label = "Sample A", Kind = CustomButton.Url, Target = "https://example.com/" },
+                    new CustomButton { Id = "feedbeef", Icon = "\u2B50", Label = "Sample B", Kind = CustomButton.Url, Target = "https://example.com/" },
+                };
+                AppSettings.DeckCustomButtons = customs;
+                AppSettings.DeckColumns = 5;
+                AppSettings.DeckOrderSaved = "mute,cam,hand,share,c:deadbeef,chat,people,thumbs,leave,c:feedbeef";
+                deck.Rebuild();
+                deck.ShowSample(sample, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Teams");
+                Pump(400);
+                Save(deck, Path.Combine(outDir, "deck-five-columns.png"));
+                AppSettings.DeckCustomButtons = new List<CustomButton>();
+                AppSettings.DeckColumns = 4;
+                AppSettings.DeckOrderSaved = "";
                 deck.Rebuild();
                 deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
                 Pump(300);
