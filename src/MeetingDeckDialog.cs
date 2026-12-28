@@ -272,16 +272,21 @@ namespace Krabbz.Blynclight
             string[] names = { "Mute", "Camera", "Hand", "Share", "Chat", "People", "Thumbs Up", "Leave" };
             string[] ids = { "mute", "cam", "hand", "share", "chat", "people", "thumbs", "leave" };
             using (var label = new Font("Segoe UI Semibold", 8f))
+            using (var icon = new Font("Segoe UI Emoji", 17f, FontStyle.Regular, GraphicsUnit.Pixel))
                 for (int i = 0; i < 8; i++)
                 {
-                    var r = new Rectangle(24 + i * 65, 100, 58, 54);
+                    var r = new Rectangle(18 + i * 66, 96, 62, 62);
                     Color c = ColorTranslator.FromHtml(DeckLayout.ColorfulDefault(ids[i]));
                     using (var path = Theme.Rounded(r, 12))
                     {
                         using (var fill = new SolidBrush(c)) g.FillPath(fill, path);
                         using (var pen = new Pen(Color.FromArgb(90, 255, 255, 255))) g.DrawPath(pen, path);
                     }
-                    TextRenderer.DrawText(g, names[i], label, r, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    // The same picture each key has on the real window, then its name with a little room each side.
+                    TextRenderer.DrawText(g, DeckAction.ById(ids[i]).Icon, icon, new Rectangle(r.Left, r.Top + 6, r.Width, 28), Color.White,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    TextRenderer.DrawText(g, names[i], label, new Rectangle(r.Left + 3, r.Top + 36, r.Width - 6, 20), Color.White,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
         }
     }
