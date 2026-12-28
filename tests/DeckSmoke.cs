@@ -174,7 +174,7 @@ static class DeckSmoke
                     intro.Location = new Point(40, 40);
                     intro.Show();
                     Pump(400);
-                    Check("The question dialog is tall enough for its buttons", intro.ClientSize.Height >= 500);
+                    Check("The question dialog is tall enough for its buttons", intro.ClientSize.Height >= 540);
                     Save(intro, Path.Combine(outDir, "intro-question-dark.png"));
                     intro.Close();
                 }

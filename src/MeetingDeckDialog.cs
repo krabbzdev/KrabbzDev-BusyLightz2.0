@@ -221,7 +221,7 @@ namespace Krabbz.Blynclight
             StartPosition = FormStartPosition.CenterScreen;
             TopMost = true;
             Font = new Font("Segoe UI", 10);
-            ClientSize = new Size(560, 546);
+            ClientSize = new Size(560, 572);
 
             header.Bounds = new Rectangle(0, 0, 560, 176);
             header.Paint += PaintHeader;
@@ -240,7 +240,7 @@ namespace Krabbz.Blynclight
             no.Chosen += delegate { yes.Selected = false; };
             yes.Selected = autoNow; no.Selected = !autoNow;
             Controls.Add(yes); Controls.Add(no);
-            var note = new Label { Text = "Change it any time in Settings > Meeting Controls, or with the Show during meetings switch on the window. Keyboard hotkeys for these buttons are off until you turn them on there.", AutoSize = false, Bounds = new Rectangle(24, y, 512, 44) };
+            var note = new Label { Text = "Change it any time in Settings > Meeting Controls, or with the Show during meetings switch on the window. Keyboard hotkeys for these buttons are off until you turn them on there.", AutoSize = false, Bounds = new Rectangle(24, y, 512, 70) };
             Controls.Add(note);
 
             var save = new ModernButton { Text = "Save my answer", Accent = true, Bounds = new Rectangle(ClientSize.Width - 24 - 170 - 12 - 130, ClientSize.Height - 56, 170, 40), DialogResult = DialogResult.OK };
