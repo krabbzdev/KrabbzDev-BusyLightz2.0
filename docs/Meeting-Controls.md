@@ -77,6 +77,10 @@ On **Settings > Meeting Controls**:
 - **Buttons**: pick one to move it up or down, hide it, rename it, change its icon, pick its color, pick the colors for its on and off (muted) states, or turn state colors off for just that button. Reset look puts it back.
 
 
+## Title bar and weather
+
+The title bar shows the date and time and, by default, the weather for Tampa, Florida in °F. Change the place (type a city or ZIP code and press **Find**), switch °F/°C, or turn the clock or weather off in **Settings > Meeting Controls > Title bar**. While the weather is on and the window is open, the place's coordinates are sent to Open-Meteo (a free weather service) about every 15 minutes, and nothing else; turn **Show the weather** off to send nothing. See [PRIVACY.md](../PRIVACY.md).
+
 ## Coming from the Meeting Deck app
 
 If you used the separate Meeting Deck app, **Settings > Meeting Controls > Import my Meeting Deck settings** (it only shows when that app's settings file is on this PC) brings over your buttons, button colors and names, your own buttons and their hotkeys, changed hotkeys, theme, size, opacity, weather place, and where you left the deck. It says what it couldn't bring over. The imported deck keeps the old look: only buttons you gave a color are colored (turn **Colorful buttons** back on for the new look). You can then uninstall Meeting Deck.

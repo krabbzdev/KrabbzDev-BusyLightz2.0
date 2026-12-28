@@ -548,6 +548,8 @@ namespace Krabbz.Blynclight
             return WeatherIcon(code, isDay) + " " + Math.Round(temperature, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "\u00B0" + (unit == "C" ? "C" : "F");
         }
 
+        public const string DefaultPlace = "Tampa, Florida, US|27.9506|-82.4584";
+
         // The saved place: "label|lat|lon". null if it isn't one.
         public static string SavePlace(Place place)
         {

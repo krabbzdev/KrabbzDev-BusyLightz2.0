@@ -255,7 +255,7 @@ namespace Krabbz.Blynclight
             Box("Show the date and time", AppSettings.DeckClock, v => { AppSettings.DeckClock = v; tray.ApplySettings(); },
                 help: "Shows today's date and the time in the deck's title bar.");
             Box("Show the weather", AppSettings.DeckWeather, v => { AppSettings.DeckWeather = v; tray.ApplySettings(); },
-                help: "Shows the temperature for the place below in the title bar. The place you type is sent to Open-Meteo (a free weather service) to look up and to read the weather, every 15 minutes. Nothing else is sent.");
+                help: "Shows the temperature for the place below in the title bar. It is on by default, for Tampa. While it is on, the place's coordinates are sent to Open-Meteo (a free weather service) about every 15 minutes while the deck is open, and a place you type is sent once to look it up. Nothing else is sent. Turn this off to send nothing.");
             var place = DeckHeader.LoadPlace(AppSettings.DeckWeatherPlace);
             var weatherPlace = new TextBox { Bounds = new Rectangle(24, y, 250, 28), Text = place == null ? "" : place.Name };
             Add(weatherPlace);
@@ -565,6 +565,9 @@ namespace Krabbz.Blynclight
                 int right = width - SystemInformation.VerticalScrollBarWidth - 4;
                 foreach (Control control in p.Controls)
                     if (control.Right > right) control.Width = Math.Max(10, right - control.Left);
+                // The cards behind the controls too, so their edge doesn't run under the scroll bar.
+                for (int c = 0; c < p.Cards.Count; c++)
+                    if (p.Cards[c].Right > right) p.Cards[c] = new Rectangle(p.Cards[c].X, p.Cards[c].Y, Math.Max(10, right - p.Cards[c].X), p.Cards[c].Height);
             }
             y = pageHeight + 8;
             Footer();
@@ -1940,6 +1943,8 @@ namespace Krabbz.Blynclight
         {
             DoubleBuffered = true;
             AutoScroll = true;
+            // The scroll bar matches the dark look instead of showing bright white.
+            HandleCreated += delegate { if (AppSettings.DarkMode) AgendaDraw.DarkScrollbars(this); };
         }
 
         protected override void OnPaint(PaintEventArgs e)

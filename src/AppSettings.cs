@@ -142,8 +142,9 @@ namespace Krabbz.Blynclight
         }
         // Title bar: date and time, and the weather (a place saved as "label|lat|lon", unit F or C). Collapsed: only the title bar.
         public static bool DeckClock { get { return Get("DeckClock", true); } set { Set("DeckClock", value); } }
-        public static bool DeckWeather { get { return Get("DeckWeather", false); } set { Set("DeckWeather", value); } }
-        public static string DeckWeatherPlace { get { return GetString("DeckWeatherPlace") ?? ""; } set { SetString("DeckWeatherPlace", value); } }
+        public static bool DeckWeather { get { return Get("DeckWeather", true); } set { Set("DeckWeather", value); } }
+        // Until someone picks a place, it is Tampa, Florida (ShowTech Solutions' home town), so the weather works without a lookup.
+        public static string DeckWeatherPlace { get { return GetString("DeckWeatherPlace") ?? DeckHeader.DefaultPlace; } set { SetString("DeckWeatherPlace", value); } }
         public static string DeckWeatherUnit { get { return GetString("DeckWeatherUnit") == "C" ? "C" : "F"; } set { SetString("DeckWeatherUnit", value == "C" ? "C" : "F"); } }
         public static bool DeckCollapsed { get { return Get("DeckCollapsed", false); } set { Set("DeckCollapsed", value); } }
         public static int DeckColumns
