@@ -165,6 +165,20 @@ static class DeckSmoke
                 deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
                 Pump(300);
                 Save(deck, Path.Combine(outDir, "deck-quick-small.png"));
+                // The one-time question (meeting window and hotkeys), in the dark look.
+                bool darkBefore = AppSettings.DarkMode;
+                AppSettings.DarkMode = true;
+                using (var intro = new DeckIntroDialog(true, true))
+                {
+                    intro.StartPosition = FormStartPosition.Manual;
+                    intro.Location = new Point(40, 40);
+                    intro.Show();
+                    Pump(400);
+                    Check("The question dialog is tall enough for its buttons", intro.ClientSize.Height >= 300);
+                    Save(intro, Path.Combine(outDir, "intro-question-dark.png"));
+                    intro.Close();
+                }
+                AppSettings.DarkMode = darkBefore;
                 AppSettings.DeckQuickLarge = true;   // the default
                 deck.Rebuild();
                 // The window's shape must follow its size when it grows and shrinks (rows come and go, the user resizes), both

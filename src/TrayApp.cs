@@ -423,6 +423,9 @@ namespace Krabbz.Blynclight
             };
             deckHotkeyRetry.Tick += delegate { RegisterDeckHotkeys(); };
             RegisterDeckHotkeys();
+            // The one-time question about the meeting window and the hotkeys, a little after start (never in a call).
+            introTimer.Tick += delegate { introTimer.Stop(); Program.Guard("Meeting controls question", AskDeckIntro); };
+            introTimer.Start();
             MuteController.Notice = text => ShowBalloon(text, ToolTipIcon.Warning);
             MeetingDeck.GetPresence = () => presence;
             MeetingDeck.OpenSettings = ShowSettings;
@@ -1107,7 +1110,7 @@ namespace Krabbz.Blynclight
                 UnregisterDeckHotkeys();
                 var problems = new List<string>();
                 bool takenByOthers = false;
-                if (AppSettings.MeetingControls != MeetingControlsMode.Off)
+                if (AppSettings.MeetingControls != MeetingControlsMode.Off && AppSettings.DeckHotkeysOn)
                 {
                     bool k2 = K2Connected && !AppSettings.K2Disabled;
                     // Every hotkey as (button, name for messages, combo): the built-in buttons, then the user's own.
@@ -1143,12 +1146,62 @@ namespace Krabbz.Blynclight
                 if (DeckHotkeyProblems != lastDeckHotkeyProblem && DeckHotkeyProblems.Length > 0)
                     ShowBalloon("Meeting controls hotkey problem: " + DeckHotkeyProblems + "." + (System.Diagnostics.Process.GetProcessesByName("MeetingDeck").Length > 0
                         ? " Close the old Meeting Deck app (right-click it > Quit), and these hotkeys start working on their own."
-                        : " Change it in Settings > Meeting Controls."), ToolTipIcon.Warning);
+                        : (LikelyHotkeyHolders().Length > 0 ? " Running now that may hold it: " + LikelyHotkeyHolders() + "." : "") + " Change it in Settings > Meeting Controls."), ToolTipIcon.Warning);
+                if (DeckHotkeyProblems != lastDeckHotkeyProblem && DeckHotkeyProblems.Length > 0)
+                    Program.LogEvent("Hotkey problem: " + DeckHotkeyProblems + ". Likely holders: " + LikelyHotkeyHolders());
                 lastDeckHotkeyProblem = DeckHotkeyProblems;
                 // Another program may let go of a hotkey later (the old Meeting Deck being closed): try again now and then.
                 if (takenByOthers) { if (!deckHotkeyRetry.Enabled) deckHotkeyRetry.Start(); }
                 else deckHotkeyRetry.Stop();
             });
+        }
+
+        // Windows doesn't say who holds a hotkey, so name the running programs that usually do: another copy of this app
+        // (say, still closing after an update, or running in another Windows sign-in), the old Meeting Deck, and mute or
+        // macro tools. Returns "" when none is running. Names only, from the process list.
+        static string LikelyHotkeyHolders()
+        {
+            var found = new List<string>();
+            try
+            {
+                string own = System.Diagnostics.Process.GetCurrentProcess().ProcessName;
+                int self = System.Diagnostics.Process.GetCurrentProcess().Id;
+                string[] suspects = { "MeetingDeck", "mutesync", "AutoHotkey", "StreamDeck", "Elgato", "LogiOptions", "logioptionsplus", "PowerToys", "Zoom", "Teams", "ms-teams" };
+                foreach (var p in System.Diagnostics.Process.GetProcesses())
+                {
+                    try
+                    {
+                        string name = p.ProcessName;
+                        if (name.Equals(own, StringComparison.OrdinalIgnoreCase) && p.Id != self) { if (!found.Contains(name + " (another copy of this app)")) found.Add(name + " (another copy of this app)"); continue; }
+                        foreach (string s in suspects)
+                            if (name.IndexOf(s, StringComparison.OrdinalIgnoreCase) >= 0 && !found.Contains(name)) found.Add(name);
+                    }
+                    catch (Exception) { }   // a process that went away or can't be read
+                    finally { p.Dispose(); }
+                }
+            }
+            catch (Exception ex) { Program.LogError("Looking for hotkey holders", ex); }
+            return string.Join(", ", found.ToArray());
+        }
+
+        readonly System.Windows.Forms.Timer introTimer = new System.Windows.Forms.Timer { Interval = 12000 };
+
+        // Asks once whether the meeting controls window should open during meetings and whether the hotkeys stay on.
+        // Not asked when Meeting controls is Off, in a call, or already answered; closing it unanswered asks again at the
+        // next start and changes nothing.
+        void AskDeckIntro()
+        {
+            if (AppSettings.DeckIntroDone || AppSettings.MeetingControls == MeetingControlsMode.Off) return;
+            if (callApp != null) { Program.LogEvent("Meeting controls question postponed: in a call"); return; }
+            using (var dialog = new DeckIntroDialog(AppSettings.MeetingControls == MeetingControlsMode.Auto, AppSettings.DeckHotkeysOn))
+            {
+                if (dialog.ShowDialog() != DialogResult.OK) { Program.LogEvent("Meeting controls question: asked later"); return; }
+                AppSettings.MeetingControls = dialog.OpenOnMeetings ? MeetingControlsMode.Auto : MeetingControlsMode.Manual;
+                AppSettings.DeckHotkeysOn = dialog.HotkeysOn;
+                AppSettings.DeckIntroDone = true;
+                Program.LogEvent("Meeting controls question answered: open on meetings " + dialog.OpenOnMeetings + ", hotkeys " + dialog.HotkeysOn);
+                ApplySettings();
+            }
         }
 
         void DeckHotkeyPressed(int index)

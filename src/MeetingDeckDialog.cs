@@ -152,4 +152,60 @@ namespace Krabbz.Blynclight
             DialogResult = DialogResult.OK;
         }
     }
+
+    // The one-time question after an update or a new install: should the meeting controls window open by itself when a
+    // meeting starts, and should its hotkeys be on. Closing it without answering changes nothing (it asks again later).
+    class DeckIntroDialog : Form
+    {
+        readonly RadioButton openYes = new RadioButton { Text = "Yes, open it when a meeting starts (recommended)", AutoSize = false };
+        readonly RadioButton openNo = new RadioButton { Text = "No, I'll open it myself with Show Now", AutoSize = false };
+        readonly RadioButton keysYes = new RadioButton { Text = "Yes, keep the hotkeys on", AutoSize = false };
+        readonly RadioButton keysNo = new RadioButton { Text = "No, turn the hotkeys off", AutoSize = false };
+
+        // What was picked (valid after OK).
+        public bool OpenOnMeetings { get { return openYes.Checked; } }
+        public bool HotkeysOn { get { return keysYes.Checked; } }
+
+        public DeckIntroDialog(bool autoNow, bool hotkeysNow)
+        {
+            Text = "Meeting controls: two quick questions";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = false;
+            ShowInTaskbar = true;
+            StartPosition = FormStartPosition.CenterScreen;
+            TopMost = true;
+            Font = new Font("Segoe UI", 10);
+            ClientSize = new Size(560, 520);
+
+            int y = 16;
+            Func<string, bool, Label> text = (t, strong) =>
+            {
+                var l = new Label { Text = t, AutoSize = false, Bounds = new Rectangle(24, y, 512, 10), Font = strong ? new Font("Segoe UI Semibold", 11) : Font };
+                using (var g = CreateGraphics())
+                    l.Height = (int)Math.Ceiling(g.MeasureString(t, l.Font, 512).Height) + 4;
+                Controls.Add(l);
+                y += l.Height + 6;
+                return l;
+            };
+            Action<RadioButton> radio = r => { r.Bounds = new Rectangle(40, y, 496, 26); Controls.Add(r); y += 28; };
+
+            text("1. Open the meeting controls window by itself?", true);
+            text("Meeting controls is a small window with Mute, Camera, Hand, Share, Chat, People, Thumbs Up and Leave for Zoom and Teams, plus your next meeting with a Join button. It can pop up on its own when a meeting starts, and goes away when it ends.", false);
+            radio(openYes); radio(openNo);
+            y += 14;
+            text("2. Use keyboard shortcuts (hotkeys)?", true);
+            text("Hotkeys press those same buttons from any program, for example Ctrl+Alt+M for Mute and Ctrl+Alt+V for Camera. If another program already uses one of them, you will see a warning. You can pick your own keys.", false);
+            radio(keysYes); radio(keysNo);
+            y += 14;
+            text("You can change both later in Settings > Meeting Controls, or with the Show during meetings switch on the window.", false);
+            openYes.Checked = autoNow; openNo.Checked = !autoNow;
+            keysYes.Checked = hotkeysNow; keysNo.Checked = !hotkeysNow;
+
+            var save = new Button { Text = "Save my answers", Bounds = new Rectangle(ClientSize.Width - 24 - 170 - 12 - 140, ClientSize.Height - 52, 170, 36), DialogResult = DialogResult.OK };
+            var later = new Button { Text = "Ask me later", Bounds = new Rectangle(ClientSize.Width - 24 - 140, ClientSize.Height - 52, 140, 36), DialogResult = DialogResult.Cancel };
+            Controls.Add(save); Controls.Add(later);
+            AcceptButton = save; CancelButton = later;
+            Load += delegate { Theme.Apply(this); };
+        }
+    }
 }
