@@ -357,8 +357,13 @@ namespace Krabbz.Blynclight
             buttonName.MaxLength = 24;
             Add(buttonName);
             buttonIcon.Bounds = new Rectangle(410, y, 70, 28);
-            buttonIcon.MaxLength = 4;
+            buttonIcon.MaxLength = 12;
             Add(buttonIcon);
+            y += 34;
+            Add(new Label { Text = "Picture instead of icon", AutoSize = true, Location = new Point(24, y + 4) });
+            buttonPicture.Bounds = new Rectangle(350, y, 130, 28);
+            buttonPicture.Click += delegate { ChooseButtonPicture(); };
+            Add(buttonPicture);
             y += 34;
             placeCombo("Button color", y, buttonColor);
             y += 34;
@@ -1488,6 +1493,7 @@ namespace Krabbz.Blynclight
         readonly List<string> buttonKeys = new List<string>();
         readonly Dictionary<string, ButtonStyle> deckStyles = AppSettings.DeckStyles;
         readonly TextBox buttonName = new TextBox(), buttonIcon = new TextBox();
+        readonly Button buttonPicture = new Button { Text = "Choose picture..." };
         readonly ComboBox buttonColor = new ComboBox(), buttonOnColor = new ComboBox(), buttonOffColor = new ComboBox();
         readonly CheckBox buttonNoState = new CheckBox();
         ModernButton buttonUp, buttonDown, buttonShow, buttonReset;
@@ -1554,6 +1560,7 @@ namespace Krabbz.Blynclight
             bool any = key != null;
             ButtonStyle style = null;
             if (any) deckStyles.TryGetValue(key, out style);
+            buttonPicture.Enabled = any;
             buttonName.Enabled = buttonIcon.Enabled = buttonColor.Enabled = buttonReset.Enabled = any;
             buttonName.Text = style != null && style.Label != null ? style.Label : "";
             buttonIcon.Text = style != null && style.Icon != null ? style.Icon : "";
@@ -1602,6 +1609,21 @@ namespace Krabbz.Blynclight
             loadingButton = true;
             buttonList.Items[at] = ButtonText(key);
             loadingButton = false;
+        }
+
+        // A picture file as the selected button's icon (kept small beside the settings).
+        void ChooseButtonPicture()
+        {
+            if (loadingButton || SelectedButtonKey == null) return;
+            using (var dialog = new OpenFileDialog { Title = "Choose a picture for the button", CheckFileExists = true, Filter = "Pictures|*.png;*.jpg;*.jpeg;*.gif;*.bmp|All files|*.*" })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                string id = CustomButton.NewId();
+                string failed = DeckPictures.Import(dialog.FileName, id);
+                if (failed != null) { MessageBox.Show(this, failed, "Picture", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+                buttonIcon.Text = DeckIcon.PictureOf(id);
+                EditedButton();
+            }
         }
 
         void MoveButton(int step)

@@ -357,6 +357,9 @@ namespace Krabbz.Blynclight
         public bool Dimmed;        // "off" state in the muted text colour
         public bool Armed;         // Leave, waiting for its second click
         public Action<MouseEventArgs> RightClicked;
+        public Action<Point> Dropped;   // the tile was dragged and let go at this screen point
+        bool pressed, dragging, suppressClick;
+        Point downAt;
         public Color? Base;        // the tile's own colour (colourful look or the user's choice), else the theme's
         public float Scale = 1f;   // deck size / 100
         bool hover;
@@ -414,10 +417,43 @@ namespace Krabbz.Blynclight
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            suppressClick = false;
+            if (e.Button == MouseButtons.Left) { pressed = true; downAt = e.Location; }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (pressed && !dragging && (Math.Abs(e.X - downAt.X) > 8 || Math.Abs(e.Y - downAt.Y) > 8) && Dropped != null)
+            {
+                dragging = true;
+                Cursor = Cursors.SizeAll;
+            }
+            base.OnMouseMove(e);
+        }
+
         protected override void OnMouseUp(MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Right && RightClicked != null) RightClicked(e);
+            if (dragging)
+            {
+                dragging = false;
+                suppressClick = true;   // dragging a tile is not pressing it
+                Cursor = Cursors.Hand;
+                var at = PointToScreen(e.Location);
+                pressed = false;
+                if (Dropped != null) Dropped(at);
+            }
+            pressed = false;
             base.OnMouseUp(e);
+        }
+
+        protected override void OnClick(EventArgs e)
+        {
+            if (suppressClick) { suppressClick = false; return; }
+            base.OnClick(e);
         }
 
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -695,10 +731,10 @@ namespace Krabbz.Blynclight
 
         public DeckGrip()
         {
+            SetStyle(ControlStyles.SupportsTransparentBackColor, true);
             Cursor = Cursors.SizeNWSE;
             Size = new Size(16, 16);
             BackColor = Color.Transparent;
-            SetStyle(ControlStyles.SupportsTransparentBackColor, true);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -747,6 +783,7 @@ namespace Krabbz.Blynclight
         DeckAgendaData agenda = new DeckAgendaData();
         int calendarBusy;
         readonly Label mini = new Label();
+        readonly Label gear = new Label();
         readonly DeckGrip grip = new DeckGrip();
         int dragStartSize, dragStartWidth, dragLastSize;
         readonly System.Windows.Forms.Timer weatherTimer = new System.Windows.Forms.Timer { Interval = 15 * 60 * 1000 };
@@ -795,6 +832,13 @@ namespace Krabbz.Blynclight
             grip.Released = delegate { dragStartWidth = 0; };
             Controls.Add(grip);
             ClientSizeChanged += delegate { PlaceGrip(); };
+            gear.Text = "\u2699";
+            gear.Font = Theme.Body;
+            gear.BackColor = Color.Transparent;
+            gear.TextAlign = ContentAlignment.MiddleCenter;
+            gear.Cursor = Cursors.Hand;
+            gear.Click += delegate { OpenDeckSettings(); };
+            Controls.Add(gear);
             weatherTimer.Tick += delegate { Program.Guard("Meeting controls weather", RefreshWeather); };
             card.JoinClicked = JoinMeeting;
             card.FixClicked = FixCalendar;
@@ -915,6 +959,8 @@ namespace Krabbz.Blynclight
             ClientSize = new Size(totalW, gridBottom + StatusH + Pad);
             close.Bounds = new Rectangle(ClientSize.Width - 34, 2, 28, 26);
             mini.Bounds = new Rectangle(ClientSize.Width - 62, 2, 28, 26);
+            gear.Bounds = new Rectangle(ClientSize.Width - 90, 2, 28, 26);
+            gear.ForeColor = palette.Muted;
             card.Palette = later.Palette = palette;
             card.Scale = later.Scale = scale;
             card.Visible = cardW > 0 && !AppSettings.DeckCollapsed;
@@ -937,6 +983,7 @@ namespace Krabbz.Blynclight
                     Bounds = new Rectangle(Pad + (i % Columns) * (TileW + Gap), HeaderH + (i / Columns) * (TileH + Gap), TileW, TileH),
                 };
                 tile.Click += delegate { Program.Guard("Meeting controls", () => TileClicked(index)); };
+                tile.Dropped = delegate(Point screen) { BeginInvoke((Action)delegate { Program.Guard("Meeting controls", () => DropTile(index, screen)); }); };
                 tile.RightClicked = delegate(MouseEventArgs me) { Program.Guard("Meeting controls", () => ShowTileMenu(index, tiles[index].PointToScreen(me.Location))); };
                 tiles.Add(tile);
                 Controls.Add(tile);
@@ -1332,7 +1379,7 @@ namespace Krabbz.Blynclight
         void DrawHeader(Graphics g)
         {
             const TextFormatFlags Flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
-            int right = mini.Left - 8;
+            int right = gear.Left - 8;
             // The badge: which app the buttons are aimed at; click to switch when both are open.
             bool none = status == "No meeting";
             string badge = none ? "\u25CB No meeting" : "\u25CF " + status + (MeetingDeck.Pinned != MeetingApp.None ? " \u00B7 pinned" : "") + (appsOpen.Count > 1 ? " \u21C4" : "");
@@ -1435,6 +1482,13 @@ namespace Krabbz.Blynclight
             menu.Items.Add("All buttons...", null, delegate { OpenDeckSettings(); });
             AddDeckItems(menu);
             menu.Show(screen);
+        }
+
+        // A tile dragged onto another takes its place.
+        void DropTile(int from, Point screen)
+        {
+            for (int i = 0; i < tiles.Count; i++)
+                if (i != from && tiles[i].RectangleToScreen(tiles[i].ClientRectangle).Contains(screen)) { MoveItem(from, i - from); return; }
         }
 
         void PlaceGrip()

@@ -350,7 +350,7 @@ namespace Krabbz.Blynclight
                 var st = pair.Value;
                 if (st == null || st.IsEmpty) continue;
                 parts.Add(Clean(pair.Key, 20) + "=" + (st.Color ?? "") + "|" + (st.OnColor ?? "") + "|" + (st.OffColor ?? "") + "|" +
-                    Clean(st.Label, 24) + "|" + Clean(st.Icon, 8) + "|" + (st.NoState ? "1" : "0"));
+                    Clean(st.Label, 24) + "|" + Clean(st.Icon, 12) + "|" + (st.NoState ? "1" : "0"));
             }
             return string.Join("\t", parts.ToArray());
         }
