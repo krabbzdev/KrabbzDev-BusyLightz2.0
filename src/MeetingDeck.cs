@@ -362,6 +362,7 @@ namespace Krabbz.Blynclight
         Point downAt;
         public Color? Base;        // the tile's own colour (colourful look or the user's choice), else the theme's
         public float Scale = 1f;   // deck size / 100
+        public const float IconScale = 0.8f;   // icons (and pictures) are 20% smaller than the full icon area; the tile and label keep their size
         bool hover;
         Font iconFont, labelFont;
         float fontsFor;
@@ -370,7 +371,7 @@ namespace Krabbz.Blynclight
         {
             if (iconFont != null && fontsFor == Scale * DeckFont.Boost) return;
             if (iconFont != null) { iconFont.Dispose(); labelFont.Dispose(); }
-            iconFont = DeckFont.Make("Segoe UI Emoji", 20f * Scale);
+            iconFont = DeckFont.Make("Segoe UI Emoji", 20f * IconScale * Scale);
             labelFont = DeckFont.Make("Segoe UI", 9f * Scale, FontStyle.Bold);
             fontsFor = Scale * DeckFont.Boost;
         }
@@ -403,7 +404,7 @@ namespace Krabbz.Blynclight
             int iconH = (int)(Height * 0.55);
             if (Picture != null && !Armed)
             {
-                int side = Math.Max(8, iconH - (int)(4 * Scale));
+                int side = Math.Max(8, (int)((iconH - (int)(4 * Scale)) * IconScale));
                 var fit = DeckIcon.FitTo(Picture.Width, Picture.Height, side);
                 var spot = new Rectangle((Width - fit.Width) / 2, (int)(4 * Scale) + (iconH - fit.Height) / 2, fit.Width, fit.Height);
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
