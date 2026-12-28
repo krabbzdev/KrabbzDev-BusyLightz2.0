@@ -440,7 +440,7 @@ namespace Krabbz.Blynclight
             else DeckFont.Draw(g, Armed ? "\u26A0" : DeckIcon.IsPicture(Icon) ? "\u2B50" : Icon, iconFont, new Rectangle(0, top, Width, iconBox), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             string label = Armed ? "Click again" : (StateLabel ?? Label);
-            DeckFont.Draw(g, label, labelFont, new Rectangle(2, top + iconBox + between, Width - 4, labelH), text,
+            DeckFont.Draw(g, label, labelFont, new Rectangle(6, top + iconBox + between, Width - 12, labelH), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
@@ -766,7 +766,7 @@ namespace Krabbz.Blynclight
                 int cw = (int)(78 * Scale);
                 DeckFont.Draw(g, count, small, new Rectangle(right - cw, y, cw, RowH), p.Muted, One | TextFormatFlags.Right);
                 right -= cw + (int)(4 * Scale);
-                DeckFont.Draw(g, DeckAgenda.Shorten(m.Subject, 48), small, new Rectangle(x + timeW, y, Math.Max(10, right - x - timeW), RowH), p.Text, One);
+                DeckFont.Draw(g, DeckAgenda.Shorten(m.Subject, 48), small, new Rectangle(x + timeW + 6, y, Math.Max(10, right - x - timeW - 6), RowH), p.Text, One);
                 y += RowH + (int)(2 * Scale);
             }
         }
