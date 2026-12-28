@@ -224,6 +224,18 @@ namespace Krabbz.Blynclight
     }
 
     // One button on the deck.
+    // The deck is laid out in pixels, so its text is sized in pixels too. Point-sized fonts grow with Windows display
+    // scaling (125%, 150%) while the tiles and cards do not, which cut the text off.
+    static class DeckFont
+    {
+        public static Font Make(string family, float points, FontStyle style)
+        {
+            return new Font(family, points * 96f / 72f, style, GraphicsUnit.Pixel);
+        }
+
+        public static Font Make(string family, float points) { return Make(family, points, FontStyle.Regular); }
+    }
+
     class DeckTile : PaintedControl
     {
         public string Icon, Label;
@@ -243,8 +255,8 @@ namespace Krabbz.Blynclight
         {
             if (iconFont != null && fontsFor == Scale) return;
             if (iconFont != null) { iconFont.Dispose(); labelFont.Dispose(); }
-            iconFont = new Font("Segoe UI Emoji", 20f * Scale);
-            labelFont = new Font("Segoe UI", 9f * Scale, FontStyle.Bold);
+            iconFont = DeckFont.Make("Segoe UI Emoji", 20f * Scale);
+            labelFont = DeckFont.Make("Segoe UI", 9f * Scale, FontStyle.Bold);
             fontsFor = Scale;
         }
 
@@ -343,10 +355,10 @@ namespace Krabbz.Blynclight
         {
             if (small != null && fontsFor == Scale) return;
             DisposeFonts();
-            small = new Font("Segoe UI", 8f * Scale);
-            body = new Font("Segoe UI", 9f * Scale);
-            bold = new Font("Segoe UI", 10f * Scale, FontStyle.Bold);
-            head = new Font("Segoe UI", 8f * Scale, FontStyle.Bold);
+            small = DeckFont.Make("Segoe UI", 8f * Scale);
+            body = DeckFont.Make("Segoe UI", 9f * Scale);
+            bold = DeckFont.Make("Segoe UI", 10f * Scale, FontStyle.Bold);
+            head = DeckFont.Make("Segoe UI", 8f * Scale, FontStyle.Bold);
             fontsFor = Scale;
         }
 
@@ -483,8 +495,8 @@ namespace Krabbz.Blynclight
         {
             if (small != null && fontsFor == Scale) return;
             if (small != null) { small.Dispose(); bold.Dispose(); }
-            small = new Font("Segoe UI", 8f * Scale);
-            bold = new Font("Segoe UI", 8f * Scale, FontStyle.Bold);
+            small = DeckFont.Make("Segoe UI", 8f * Scale);
+            bold = DeckFont.Make("Segoe UI", 8f * Scale, FontStyle.Bold);
             fontsFor = Scale;
         }
 
