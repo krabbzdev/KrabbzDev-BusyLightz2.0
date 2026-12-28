@@ -427,6 +427,7 @@ namespace Krabbz.Blynclight
             MeetingDeck.GetPresence = () => presence;
             MeetingDeck.OpenSettings = ShowSettings;
             MeetingDeck.OpenMain = ShowWindow;
+            MeetingDeck.ModeChanged = ApplySettings;
             MeetingDeck.GrantCalendar = GrantCalendarAccess;
             // Installs and updates rewrite the sign-in startup entry; put back the user's choice.
             try { AppSettings.ApplyStartup(); } catch (Exception) { }

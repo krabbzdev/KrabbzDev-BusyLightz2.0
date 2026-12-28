@@ -1452,8 +1452,18 @@ namespace Krabbz.Blynclight
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            Cursor = !AppSettings.DeckCollapsed && FooterRect.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            Cursor = !AppSettings.DeckCollapsed && (FooterRect.Contains(e.Location) || toggleRect.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
             base.OnMouseMove(e);
+        }
+
+        Rectangle toggleRect = Rectangle.Empty;
+
+        // Turning it off means Manual: the window stops opening by itself; Show Now and Pop out still work, and an open window stays.
+        void ToggleShowDuringMeetings()
+        {
+            AppSettings.MeetingControls = AppSettings.MeetingControls == MeetingControlsMode.Auto ? MeetingControlsMode.Manual : MeetingControlsMode.Auto;
+            if (MeetingDeck.ModeChanged != null) MeetingDeck.ModeChanged();
+            Invalidate();
         }
 
         Rectangle FooterRect { get { return new Rectangle(Pad, Height - StatusH - 2, Math.Max(10, Width - Pad - 20), StatusH); } }
@@ -1462,11 +1472,26 @@ namespace Krabbz.Blynclight
         void DrawFooter(Graphics g)
         {
             var r = FooterRect;
+            // On the right: "Show during meetings" with a small switch. It is the main window's Auto (on) / Manual (off) setting.
+            bool on = AppSettings.MeetingControls == MeetingControlsMode.Auto;
+            using (var small = new Font("Segoe UI", 11f, FontStyle.Regular, GraphicsUnit.Pixel))
+            {
+                const string Label = "Show during meetings";
+                int labelW = TextRenderer.MeasureText(g, Label, small, new Size(400, r.Height), TextFormatFlags.NoPadding).Width;
+                var pill = new Rectangle(r.Right - 24, r.Y + (r.Height - 12) / 2, 24, 12);
+                var labelRect = new Rectangle(pill.X - 6 - labelW, r.Y, labelW, r.Height);
+                toggleRect = Rectangle.Union(labelRect, pill);
+                Color track = on ? Theme.Green : Color.FromArgb(110, 110, 120);
+                Theme.FillRounded(g, pill, 6, track, track);
+                using (var knob = new SolidBrush(Color.White)) g.FillEllipse(knob, on ? pill.Right - 11 : pill.X + 1, pill.Y + 1, 10, 10);
+                TextRenderer.DrawText(g, Label, small, labelRect, palette.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                r = new Rectangle(r.X, r.Y, Math.Max(10, toggleRect.Left - 10 - r.X), r.Height);
+            }
             int x = r.X;
             var icon = FooterIcon();
             if (icon != null) { g.DrawImage(icon, x, r.Y + (r.Height - 12) / 2, 12, 12); x += 17; }
             using (var font = new Font("Segoe UI", 11f, FontStyle.Regular, GraphicsUnit.Pixel))
-                TextRenderer.DrawText(g, Program.AppName + "  \u00B7  Controls your Zoom or Teams meeting", font,
+                TextRenderer.DrawText(g, Program.AppName + "  \u00B7  for Zoom and Teams", font,
                     new Rectangle(x, r.Y, Math.Max(10, r.Right - x), r.Height), palette.Muted,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
@@ -1746,6 +1771,7 @@ namespace Krabbz.Blynclight
         {
             if (e.Button == MouseButtons.Right) ShowDeckMenu(PointToScreen(e.Location));
             else if (e.Button == MouseButtons.Left && e.Y < HeaderH && badgeRect.Contains(e.Location)) Program.Guard("Meeting controls", BadgeClicked);
+            else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && toggleRect.Contains(e.Location)) ToggleShowDuringMeetings();
             else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && FooterRect.Contains(e.Location)) { if (MeetingDeck.OpenMain != null) MeetingDeck.OpenMain(); }
             else if (e.Button == MouseButtons.Left && e.Y < HeaderH)
             {
@@ -2134,7 +2160,7 @@ namespace Krabbz.Blynclight
         public static MeetingApp Pinned { get { return (MeetingApp)pinned; } set { pinned = (int)value; } }
 
         public static Func<TeamsPresence> GetPresence;
-        public static Action OpenSettings, GrantCalendar, OpenMain;
+        public static Action OpenSettings, GrantCalendar, OpenMain, ModeChanged;
 
         public static bool IsOpen { get { return form != null && !form.IsDisposed && form.Visible; } }
 
