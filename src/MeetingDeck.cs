@@ -231,6 +231,9 @@ namespace Krabbz.Blynclight
         // Test hook: makes all deck text this much bigger, to prove the layout still fits (1 = normal).
         public static float Boost = 1f;
 
+        // Test hook for comparing key layouts: "" is the current one, A, B and C are the compact candidates.
+        public static string Variant = "";
+
         public static Font Make(string family, float points, FontStyle style)
         {
             return new Font(family, points * Boost * 96f / 72f, style, GraphicsUnit.Pixel);
@@ -392,8 +395,9 @@ namespace Krabbz.Blynclight
             if (iconFont != null && fontsFor == Scale * DeckFont.Boost && fontsKeypad == Keypad) return;
             fontsKeypad = Keypad;
             if (iconFont != null) { iconFont.Dispose(); labelFont.Dispose(); }
-            iconFont = DeckFont.Make("Segoe UI Emoji", 20f * IconScale * Scale);
-            labelFont = DeckFont.Make("Segoe UI", (Keypad ? 8f : 9f) * Scale, FontStyle.Bold);
+            float k = DeckFont.Variant == "A" ? 1.0f : DeckFont.Variant == "C" ? 1.1f : IconScale;
+            iconFont = DeckFont.Make("Segoe UI Emoji", 20f * k * Scale);
+            labelFont = DeckFont.Make("Segoe UI", ((Keypad ? 8f : 9f) + (DeckFont.Variant == "A" ? 1f : 0f)) * Scale, FontStyle.Bold);
             fontsFor = Scale * DeckFont.Boost;
         }
 
@@ -424,11 +428,13 @@ namespace Krabbz.Blynclight
             if (Keypad) DrawKey(g, fill);
             else Theme.FillRounded(g, r, 10, fill, hover ? p.Accent : (Base.HasValue ? fill : p.Border));
             // The icon and its label sit close together as one group, centred in the tile.
-            int iconBox = (int)(34 * Scale);                       // the icon's room (the icon itself is unchanged in size)
+            string v = DeckFont.Variant;
+            int iconBox = (int)((v == "A" ? 40 : v == "B" ? 30 : v == "C" ? 44 : 34) * Scale);                       // the icon's room (the icon itself is unchanged in size)
             int labelH = (int)Math.Ceiling(labelFont.Size * 1.5f);
             int between = (int)(2 * Scale);
             int groupH = iconBox + between + labelH;
             int top = Math.Max(2, (Height - groupH) / 2 + (Keypad ? 0 : 1));
+            if (v == "C") top = Math.Max(2, (Height - labelH - (int)(6 * Scale) - iconBox) / 2);   // icon centred above, label pinned near the bottom
             if (Picture != null && !Armed)
             {
                 var fit = DeckIcon.FitTo(Picture.Width, Picture.Height, Math.Max(8, iconBox - 2));
@@ -439,7 +445,8 @@ namespace Krabbz.Blynclight
             else DeckFont.Draw(g, Armed ? "\u26A0" : DeckIcon.IsPicture(Icon) ? "\u2B50" : Icon, iconFont, new Rectangle(0, top, Width, iconBox), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             string label = Armed ? "Click again" : (StateLabel ?? Label);
-            DeckFont.Draw(g, label, labelFont, new Rectangle(2, top + iconBox + between, Width - 4, labelH), text,
+            int labelTop = v == "C" ? Height - labelH - (int)(8 * Scale) : top + iconBox + between;
+            DeckFont.Draw(g, label, labelFont, new Rectangle(2, labelTop, Width - 4, labelH), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
@@ -823,7 +830,8 @@ namespace Krabbz.Blynclight
 
     class MeetingDeckForm : Form
     {
-        const int Pad = 10, HeaderH = 30, StatusH = 18;   // the footer line (what this window is); messages show in the title bar
+        int Pad = 10;
+        const int HeaderH = 30, StatusH = 18;   // the footer line (what this window is); messages show in the title bar
         int Gap = 8;
         bool keypad;
         int Columns = DeckLayout.DefaultColumns;   // buttons per row, from the setting
@@ -998,6 +1006,8 @@ namespace Krabbz.Blynclight
             palette = Resolve(AppSettings.DeckTheme);
             keypad = AppSettings.DeckLook == DeckStyle.Keypad;
             Gap = keypad ? 10 : 8;
+            Pad = 10;
+            if (DeckFont.Variant.Length > 0) { Gap = 6; Pad = 8; }
             BackColor = DeckStyle.Body(palette.Back, keypad);
             close.ForeColor = palette.Muted;
             grip.Line = palette.Muted;
@@ -1010,6 +1020,7 @@ namespace Krabbz.Blynclight
             float scale = AppSettings.DeckSize / 100f;
             TileW = (int)(96 * scale);
             TileH = keypad ? TileW : (int)(82 * scale);   // keypad keys are square
+            switch (DeckFont.Variant) { case "A": TileH = (int)(TileW * 0.80); break; case "B": TileH = (int)(TileW * 0.64); break; case "C": TileH = (int)(TileW * 0.86); break; }
             Opacity = AppSettings.DeckOpacity / 100.0;
             bool colorful = AppSettings.DeckColorful;
 

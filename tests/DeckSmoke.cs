@@ -150,6 +150,27 @@ static class DeckSmoke
                 deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
                 Pump(400);
                 Save(deck, Path.Combine(outDir, "deck-keypad-five.png"));
+                foreach (string variant in new[] { "A", "B", "C" })
+                    foreach (string look in new[] { DeckStyle.Keypad, DeckStyle.Standard })
+                    {
+                        DeckFont.Variant = variant;
+                        AppSettings.DeckLook = look;
+                        deck.Rebuild();
+                        deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
+                        Pump(300);
+                        Save(deck, Path.Combine(outDir, "deck-var-" + variant + "-" + look + ".png"));
+                    }
+                DeckFont.Variant = "";
+                AppSettings.DeckLook = DeckStyle.Keypad;
+                foreach (int pct in new[] { 100, 150 })
+                {
+                    AppSettings.DeckSize = pct;
+                    deck.Rebuild();
+                    deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
+                    Pump(300);
+                    Save(deck, Path.Combine(outDir, "deck-size-" + pct + ".png"));
+                }
+                AppSettings.DeckSize = DeckLayout.DefaultSize;
                 AppSettings.DeckCustomButtons = new List<CustomButton>();
                 AppSettings.DeckColumns = 4;
                 deck.Rebuild();
