@@ -80,6 +80,37 @@ namespace Krabbz.Blynclight
     // The few Win32 calls the deck needs.
     static class DeckNative
     {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+        struct DevMode
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+            public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+            public int dmFields;
+            public int dmPositionX, dmPositionY;
+            public int dmDisplayOrientation, dmDisplayFixedOutput;
+            public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+            public short dmLogPixels;
+            public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+            public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern bool EnumDisplaySettings(string device, int mode, ref DevMode dev);
+
+        // The real display scaling of the main screen, for the log: the program is DPI-unaware, so Windows tells it
+        // 96 dpi; the screen's real pixel width against the width the program sees gives the percentage. 0 if unknown.
+        public static int DisplayScalePercent()
+        {
+            try
+            {
+                var mode = new DevMode();
+                mode.dmSize = (short)Marshal.SizeOf(typeof(DevMode));
+                if (!EnumDisplaySettings(null, -1, ref mode) || mode.dmPelsWidth <= 0) return 0;
+                int seen = Screen.PrimaryScreen.Bounds.Width;
+                return seen <= 0 ? 0 : (int)Math.Round(100.0 * mode.dmPelsWidth / seen);
+            }
+            catch (Exception) { return 0; }
+        }
         delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
 
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr lParam);
@@ -1470,7 +1501,8 @@ namespace Krabbz.Blynclight
         void LogShown()
         {
             Program.LogEvent("Meeting controls shown at " + Location.X + "," + Location.Y + ", " + Width + "x" + Height +
-                ", screen " + Screen.FromControl(this).DeviceName + ", visible " + Visible + ", on a screen " + OnAScreen(Location));
+                ", screen " + Screen.FromControl(this).DeviceName + ", visible " + Visible + ", on a screen " + OnAScreen(Location) +
+                ", deck size " + AppSettings.DeckSize + "%, " + AppSettings.DeckColumns + " per row, display scale " + DeckNative.DisplayScalePercent() + "%");
         }
 
         // Show Now: shows the deck if hidden, puts it back on a screen if it's off every screen, raises it above other

@@ -1160,6 +1160,10 @@ namespace Krabbz.Blynclight
                 }
             }
             FitToList(y + 4);
+            // The cards were laid out leaving room for a scroll bar; when the list fits without one, use that room so the
+            // margin on the right matches the left.
+            if (y + 4 <= list.ClientSize.Height)
+                foreach (Control c in list.Controls) c.Width += SystemInformation.VerticalScrollBarWidth;
             // The finished meetings scroll out of sight at the top, so the list opens on the one on now or the next one.
             int target = scrolledToNext ? keepScroll : (nextY > Pad ? nextY - Pad : 0);
             scrolledToNext = true;
