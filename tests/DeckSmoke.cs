@@ -168,13 +168,13 @@ static class DeckSmoke
                 // The one-time question (meeting window and hotkeys), in the dark look.
                 bool darkBefore = AppSettings.DarkMode;
                 AppSettings.DarkMode = true;
-                using (var intro = new DeckIntroDialog(true, true))
+                using (var intro = new DeckIntroDialog(true))
                 {
                     intro.StartPosition = FormStartPosition.Manual;
                     intro.Location = new Point(40, 40);
                     intro.Show();
                     Pump(400);
-                    Check("The question dialog is tall enough for its buttons", intro.ClientSize.Height >= 300);
+                    Check("The question dialog is tall enough for its buttons", intro.ClientSize.Height >= 400);
                     Save(intro, Path.Combine(outDir, "intro-question-dark.png"));
                     intro.Close();
                 }

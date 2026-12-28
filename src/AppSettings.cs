@@ -148,9 +148,9 @@ namespace Krabbz.Blynclight
         public static string DeckWeatherUnit { get { return GetString("DeckWeatherUnit") == "C" ? "C" : "F"; } set { SetString("DeckWeatherUnit", value == "C" ? "C" : "F"); } }
         public static bool DeckCollapsed { get { return Get("DeckCollapsed", false); } set { Set("DeckCollapsed", value); } }
         public static string DeckLook { get { return DeckStyle.Valid(GetString("DeckLook")); } set { SetString("DeckLook", DeckStyle.Valid(value)); } }
-        // The meeting buttons' hotkeys: on unless the person turned them off. DeckIntroDone: they answered the one-time
-        // question about the meeting window and the hotkeys.
-        public static bool DeckHotkeysOn { get { return Get("DeckHotkeysOn", true); } set { Set("DeckHotkeysOn", value); } }
+        // The meeting buttons' hotkeys: off until the person turns them on (Settings > Meeting Controls). DeckIntroDone: they
+        // answered the one-time question about the meeting window.
+        public static bool DeckHotkeysOn { get { return Get("DeckHotkeysOn", false); } set { Set("DeckHotkeysOn", value); } }
         public static bool DeckIntroDone { get { return Get("DeckIntroDone", false); } set { Set("DeckIntroDone", value); } }
         public static bool DeckQuickLarge { get { return Get("DeckQuickLarge", true); } set { Set("DeckQuickLarge", value); } }
         public static bool DeckQuickRow { get { return Get("DeckQuickRow", true); } set { Set("DeckQuickRow", value); } }

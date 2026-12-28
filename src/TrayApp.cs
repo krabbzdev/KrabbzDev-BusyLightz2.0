@@ -1186,20 +1186,19 @@ namespace Krabbz.Blynclight
 
         readonly System.Windows.Forms.Timer introTimer = new System.Windows.Forms.Timer { Interval = 12000 };
 
-        // Asks once whether the meeting controls window should open during meetings and whether the hotkeys stay on.
+        // Asks once whether the meeting controls window should open during meetings.
         // Not asked when Meeting controls is Off, in a call, or already answered; closing it unanswered asks again at the
         // next start and changes nothing.
         void AskDeckIntro()
         {
             if (AppSettings.DeckIntroDone || AppSettings.MeetingControls == MeetingControlsMode.Off) return;
             if (callApp != null) { Program.LogEvent("Meeting controls question postponed: in a call"); return; }
-            using (var dialog = new DeckIntroDialog(AppSettings.MeetingControls == MeetingControlsMode.Auto, AppSettings.DeckHotkeysOn))
+            using (var dialog = new DeckIntroDialog(AppSettings.MeetingControls == MeetingControlsMode.Auto))
             {
                 if (dialog.ShowDialog() != DialogResult.OK) { Program.LogEvent("Meeting controls question: asked later"); return; }
                 AppSettings.MeetingControls = dialog.OpenOnMeetings ? MeetingControlsMode.Auto : MeetingControlsMode.Manual;
-                AppSettings.DeckHotkeysOn = dialog.HotkeysOn;
                 AppSettings.DeckIntroDone = true;
-                Program.LogEvent("Meeting controls question answered: open on meetings " + dialog.OpenOnMeetings + ", hotkeys " + dialog.HotkeysOn);
+                Program.LogEvent("Meeting controls question answered: open on meetings " + dialog.OpenOnMeetings);
                 ApplySettings();
             }
         }

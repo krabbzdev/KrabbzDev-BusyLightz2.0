@@ -153,63 +153,136 @@ namespace Krabbz.Blynclight
         }
     }
 
+    // A big, rounded, clickable answer: a title, a line under it, and a round marker. One of two sits selected.
+    class DeckChoiceCard : Control
+    {
+        public string Title, Sub;
+        bool selected, hover;
+        public event Action Chosen;
+
+        public DeckChoiceCard()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
+            Cursor = Cursors.Hand;
+            TabStop = true;
+        }
+
+        public bool Selected { get { return selected; } set { selected = value; Invalidate(); } }
+
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnClick(EventArgs e) { Choose(); base.OnClick(e); }
+        protected override bool IsInputKey(Keys k) { return k == Keys.Space || base.IsInputKey(k); }
+        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) { e.Handled = true; Choose(); } base.OnKeyDown(e); }
+        void Choose() { Selected = true; if (Chosen != null) Chosen(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent == null ? BackColor : Parent.BackColor);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var box = new Rectangle(1, 1, Width - 3, Height - 3);
+            Color fill = selected ? Color.FromArgb(AppSettings.DarkMode ? 28 : 235, AppSettings.DarkMode ? 52 : 241, AppSettings.DarkMode ? 110 : 255) : hover ? Theme.Card : Theme.Card;
+            Theme.FillRounded(g, box, 14, fill, selected ? Theme.Teams : hover ? Theme.Muted : Theme.Border);
+            if (selected)
+                using (var pen = new Pen(Theme.Teams, 2f)) using (var path = Theme.Rounded(box, 14)) g.DrawPath(pen, path);
+            // The round marker.
+            var dot = new Rectangle(18, (Height - 22) / 2, 22, 22);
+            using (var pen = new Pen(selected ? Theme.Teams : Theme.Muted, 2f)) g.DrawEllipse(pen, dot);
+            if (selected) using (var b = new SolidBrush(Theme.Teams)) g.FillEllipse(b, Rectangle.Inflate(dot, -6, -6));
+            var titleFont = new Font("Segoe UI Semibold", 11.5f);
+            var subFont = new Font("Segoe UI", 9.5f);
+            using (titleFont) using (subFont)
+            {
+                TextRenderer.DrawText(g, Title, titleFont, new Rectangle(54, 10, Width - 70, 24), Theme.Text, TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, Sub, subFont, new Rectangle(54, 36, Width - 70, 20), Theme.Muted, TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+            }
+            if (Focused) using (var pen = new Pen(Theme.Muted) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot }) g.DrawRectangle(pen, 4, 4, Width - 9, Height - 9);
+        }
+    }
+
     // The one-time question after an update or a new install: should the meeting controls window open by itself when a
-    // meeting starts, and should its hotkeys be on. Closing it without answering changes nothing (it asks again later).
+    // meeting starts? Closing it without answering changes nothing (it asks again later).
     class DeckIntroDialog : Form
     {
-        readonly RadioButton openYes = new RadioButton { Text = "Yes, open it when a meeting starts (recommended)", AutoSize = false };
-        readonly RadioButton openNo = new RadioButton { Text = "No, I'll open it myself with Show Now", AutoSize = false };
-        readonly RadioButton keysYes = new RadioButton { Text = "Yes, keep the hotkeys on", AutoSize = false };
-        readonly RadioButton keysNo = new RadioButton { Text = "No, turn the hotkeys off", AutoSize = false };
+        readonly DeckChoiceCard yes = new DeckChoiceCard { Title = "Yes, open it when a meeting starts", Sub = "Recommended. It goes away when the meeting ends." };
+        readonly DeckChoiceCard no = new DeckChoiceCard { Title = "No, I'll open it myself", Sub = "Use the Show Now button or the tray menu whenever you want it." };
+        readonly Panel header = new Panel();
 
         // What was picked (valid after OK).
-        public bool OpenOnMeetings { get { return openYes.Checked; } }
-        public bool HotkeysOn { get { return keysYes.Checked; } }
+        public bool OpenOnMeetings { get { return yes.Selected; } }
 
-        public DeckIntroDialog(bool autoNow, bool hotkeysNow)
+        public DeckIntroDialog(bool autoNow)
         {
-            Text = "Meeting controls: two quick questions";
+            Text = "Meeting controls";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             ShowInTaskbar = true;
             StartPosition = FormStartPosition.CenterScreen;
             TopMost = true;
             Font = new Font("Segoe UI", 10);
-            ClientSize = new Size(560, 520);
+            ClientSize = new Size(560, 500);
 
-            int y = 16;
-            Func<string, bool, Label> text = (t, strong) =>
-            {
-                var l = new Label { Text = t, AutoSize = false, Bounds = new Rectangle(24, y, 512, 10), Font = strong ? new Font("Segoe UI Semibold", 11) : Font };
-                using (var g = CreateGraphics())
-                    l.Height = (int)Math.Ceiling(g.MeasureString(t, l.Font, 512).Height) + 4;
-                Controls.Add(l);
-                y += l.Height + 6;
-                return l;
-            };
-            // Each pair of choices sits in its own panel, so the two questions are separate groups of radio buttons.
-            Panel group = null;
-            Action startGroup = () => { group = new Panel { Bounds = new Rectangle(24, y, 512, 58), BackColor = Color.Transparent }; Controls.Add(group); };
-            Action<RadioButton> radio = r => { r.Bounds = new Rectangle(16, group.Controls.Count * 28, 496, 26); group.Controls.Add(r); if (group.Controls.Count == 2) y += 58; };
+            header.Bounds = new Rectangle(0, 0, 560, 176);
+            header.Paint += PaintHeader;
+            Controls.Add(header);
 
-            text("1. Open the meeting controls window by itself?", true);
-            text("Meeting controls is a small window with Mute, Camera, Hand, Share, Chat, People, Thumbs Up and Leave for Zoom and Teams, plus your next meeting with a Join button. It can pop up on its own when a meeting starts, and goes away when it ends.", false);
-            startGroup(); radio(openYes); radio(openNo);
-            y += 14;
-            text("2. Use keyboard shortcuts (hotkeys)?", true);
-            text("Hotkeys press those same buttons from any program, for example Ctrl+Alt+M for Mute and Ctrl+Alt+V for Camera. If another program already uses one of them, you will see a warning. You can pick your own keys.", false);
-            startGroup(); radio(keysYes); radio(keysNo);
-            y += 14;
-            text("You can change both later in Settings > Meeting Controls, or with the Show during meetings switch on the window.", false);
-            openYes.Checked = autoNow; openNo.Checked = !autoNow;
-            keysYes.Checked = hotkeysNow; keysNo.Checked = !hotkeysNow;
+            int y = 196;
+            var ask = new Label { Text = "Open the meeting controls window by itself?", AutoSize = false, Bounds = new Rectangle(24, y, 512, 28), Font = new Font("Segoe UI Semibold", 13) };
+            Controls.Add(ask);
+            y += 34;
+            var why = new Label { Text = "It pops up when a Zoom or Teams meeting starts, and goes away when it ends.", AutoSize = false, Bounds = new Rectangle(24, y, 512, 24) };
+            Controls.Add(why);
+            y += 36;
+            yes.Bounds = new Rectangle(24, y, 512, 64); y += 74;
+            no.Bounds = new Rectangle(24, y, 512, 64); y += 78;
+            yes.Chosen += delegate { no.Selected = false; };
+            no.Chosen += delegate { yes.Selected = false; };
+            yes.Selected = autoNow; no.Selected = !autoNow;
+            Controls.Add(yes); Controls.Add(no);
+            var note = new Label { Text = "Change it any time in Settings > Meeting Controls, or with the Show during meetings switch on the window. Keyboard hotkeys for these buttons are off until you turn them on there.", AutoSize = false, Bounds = new Rectangle(24, y, 512, 44) };
+            Controls.Add(note);
 
-            var save = new Button { Text = "Save my answers", Bounds = new Rectangle(ClientSize.Width - 24 - 170 - 12 - 140, ClientSize.Height - 52, 170, 36), DialogResult = DialogResult.OK };
-            var later = new Button { Text = "Ask me later", Bounds = new Rectangle(ClientSize.Width - 24 - 140, ClientSize.Height - 52, 140, 36), DialogResult = DialogResult.Cancel };
+            var save = new ModernButton { Text = "Save my answer", Accent = true, Bounds = new Rectangle(ClientSize.Width - 24 - 170 - 12 - 130, ClientSize.Height - 56, 170, 40), DialogResult = DialogResult.OK };
+            var later = new ModernButton { Text = "Ask me later", Bounds = new Rectangle(ClientSize.Width - 24 - 130, ClientSize.Height - 56, 130, 40), DialogResult = DialogResult.Cancel };
             Controls.Add(save); Controls.Add(later);
             AcceptButton = save; CancelButton = later;
-            // No radio button starts focused: a focused one is drawn differently and the answers would not look alike.
-            Load += delegate { Theme.Apply(this); ActiveControl = save; };
+            Load += delegate { Theme.Apply(this); why.ForeColor = Theme.Muted; note.ForeColor = Theme.Muted; ActiveControl = save; };
+        }
+
+        // A blue gradient band with the name, a line about what it does, and the eight keys in their colours.
+        void PaintHeader(object sender, PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var area = new Rectangle(0, 0, 560, 176);
+            using (var brush = new System.Drawing.Drawing2D.LinearGradientBrush(area, Color.FromArgb(0, 72, 254), Color.FromArgb(3, 60, 116), 35f))
+                g.FillRectangle(brush, area);
+            using (var soft = new SolidBrush(Color.FromArgb(24, 255, 255, 255)))
+            {
+                g.FillEllipse(soft, 400, -90, 260, 260);
+                g.FillEllipse(soft, 470, 60, 120, 120);
+            }
+            using (var title = new Font("Segoe UI Semibold", 20f))
+            using (var sub = new Font("Segoe UI", 10.5f))
+            {
+                TextRenderer.DrawText(g, "Meeting controls", title, new Point(22, 12), Color.White);
+                TextRenderer.DrawText(g, "Mute, camera, hand, share, chat and leave, one click away.", sub, new Point(24, 54), Color.FromArgb(214, 228, 255));
+            }
+            string[] names = { "Mute", "Camera", "Hand", "Share", "Chat", "People", "Thumbs Up", "Leave" };
+            string[] ids = { "mute", "cam", "hand", "share", "chat", "people", "thumbs", "leave" };
+            using (var label = new Font("Segoe UI Semibold", 8f))
+                for (int i = 0; i < 8; i++)
+                {
+                    var r = new Rectangle(24 + i * 65, 100, 58, 54);
+                    Color c = ColorTranslator.FromHtml(DeckLayout.ColorfulDefault(ids[i]));
+                    using (var path = Theme.Rounded(r, 12))
+                    {
+                        using (var fill = new SolidBrush(c)) g.FillPath(fill, path);
+                        using (var pen = new Pen(Color.FromArgb(90, 255, 255, 255))) g.DrawPath(pen, path);
+                    }
+                    TextRenderer.DrawText(g, names[i], label, r, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                }
         }
     }
 }

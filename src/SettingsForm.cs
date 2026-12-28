@@ -415,7 +415,7 @@ namespace Krabbz.Blynclight
 
             Heading("Hotkeys", DeckGlyph);
             Box("Use hotkeys for the meeting buttons", AppSettings.DeckHotkeysOn, v => { AppSettings.DeckHotkeysOn = v; tray.ApplySettings(); },
-                help: "Turn this off if the keys clash with another program. Your keys below are kept.");
+                help: "Off by default so they never clash with another program or the main window's Alt+R and Alt+G. Turn it on to use the keys below; change any of them.");
             var hotkeyHelp = new Label { Text = "Work from any program, even with the deck hidden. Separate several with commas. F13 to F24 suit a macro pad or mouse button.", AutoSize = false, Bounds = new Rectangle(24, y, width - 48, 40) };
             Add(hotkeyHelp);
             y += 44;
