@@ -75,7 +75,7 @@ jobs:
           $wpf = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF"
           New-Item -ItemType Directory -Force tests\out | Out-Null
           $files = (Get-ChildItem src\*.cs).FullName
-          & $csc /nologo /target:winexe /main:DeckSmoke /out:tests\DeckSmoke.exe "/resource:assets\alert-default.png,alert-default.png" `
+          & $csc /nologo /target:winexe /main:DeckSmoke /out:tests\DeckSmoke.exe "/resource:assets\alert-default.png,alert-default.png" "/resource:assets\quick-google.png,quick-google.png" "/resource:assets\quick-showhud.png,quick-showhud.png" "/resource:assets\quick-showops.png,quick-showops.png" `
               /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll /reference:System.Web.dll /reference:System.Security.dll /reference:System.Management.dll `
               "/reference:$wpf\UIAutomationClient.dll" "/reference:$wpf\UIAutomationTypes.dll" "/reference:$wpf\WindowsBase.dll" `
               $files tests\DeckSmoke.cs
@@ -93,7 +93,7 @@ jobs:
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           $wpf = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF"
           $files = (Get-ChildItem src\*.cs).FullName
-          & $csc /nologo /target:winexe /main:UiPictures /out:tests\UiPictures.exe "/resource:assets\alert-default.png,alert-default.png" `
+          & $csc /nologo /target:winexe /main:UiPictures /out:tests\UiPictures.exe "/resource:assets\alert-default.png,alert-default.png" "/resource:assets\quick-google.png,quick-google.png" "/resource:assets\quick-showhud.png,quick-showhud.png" "/resource:assets\quick-showops.png,quick-showops.png" `
               /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll /reference:System.Web.dll /reference:System.Security.dll /reference:System.Management.dll `
               "/reference:$wpf\UIAutomationClient.dll" "/reference:$wpf\UIAutomationTypes.dll" "/reference:$wpf\WindowsBase.dll" `
               $files tests\UiPictures.cs

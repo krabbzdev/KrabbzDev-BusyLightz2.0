@@ -16,6 +16,15 @@ namespace Krabbz.Blynclight
         };
 
         readonly CustomButton button;
+        // Quick Click Buttons have no hotkeys (the big-key hotkey list doesn't cover them), so the box is greyed out.
+        public bool QuickMode
+        {
+            set
+            {
+                hotkey.Enabled = !value;
+                if (value) { hotkey.Text = ""; Text = Text + " (Quick Click)"; }
+            }
+        }
         readonly ComboBox icon = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Font = new Font("Segoe UI Emoji", 12) };
         readonly TextBox label = new TextBox { MaxLength = 24 };
         readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };

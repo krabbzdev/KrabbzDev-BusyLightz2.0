@@ -325,6 +325,23 @@ namespace Krabbz.Blynclight
             Box("Show an Add button", AppSettings.DeckPlusTile, v => { AppSettings.DeckPlusTile = v; tray.ApplySettings(); },
                 help: "Adds a last tile that opens these settings so you can add your own button.");
 
+            Heading("Quick Click Buttons", DeckGlyph);
+            Box("Show the Quick Click Buttons row", AppSettings.DeckQuickRow, v => { AppSettings.DeckQuickRow = v; tray.ApplySettings(); },
+                help: "A slim row of small buttons under the big keys. Google, ShowHud and ShowOPS come with it. Right-click one on the deck to edit, move or remove it, drag to reorder, or press the + at the end to add your own (up to " + QuickButtons.Max + ").");
+            var quickRestore = new ModernButton { Text = "Restore Google, ShowHud and ShowOPS", Bounds = new Rectangle(24, y, 320, 32) };
+            var quickStatus = new Label { AutoSize = false, Bounds = new Rectangle(352, y + 6, width - 376, 24) };
+            quickRestore.Click += delegate
+            {
+                var before = AppSettings.DeckQuickButtons;
+                var after = QuickButtons.AddDefaults(before);
+                int added = after.Count - before.Count;
+                if (added > 0) { AppSettings.DeckQuickButtons = after; tray.ApplySettings(); }
+                quickStatus.Text = added > 0 ? "Added " + added + "." : before.Count >= QuickButtons.Max ? "The row is full." : "They are all there already.";
+            };
+            Add(quickRestore);
+            Add(quickStatus);
+            y += 36 + RowGap;
+
             Heading("Calendar", DeckGlyph);
             Box("Show my next meeting (Up Next)", AppSettings.DeckCalendar, v => { AppSettings.DeckCalendar = v; tray.ApplySettings(); },
                 help: "A card beside the buttons with your next meeting, a countdown and a Join button. Uses the calendar access from Meeting Alerts (read only). Declined meetings are left out.");

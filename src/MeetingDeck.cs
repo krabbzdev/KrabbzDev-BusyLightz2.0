@@ -234,7 +234,7 @@ namespace Krabbz.Blynclight
 
         public static Font Make(string family, float points, FontStyle style)
         {
-            return new Font(family, points * Boost * 96f / 72f, style, GraphicsUnit.Pixel);
+            return new Font(family, (float)Math.Max(8, Math.Round(points * Boost * 96f / 72f)), style, GraphicsUnit.Pixel);   // whole pixels: crisper, no odd sizes
         }
 
         public static Font Make(string family, float points) { return Make(family, points, FontStyle.Regular); }
@@ -249,12 +249,14 @@ namespace Krabbz.Blynclight
             bool own = false;
             try
             {
-                for (float f = 1f; f >= 0.6f; f -= 0.05f)
+                // Shrinks one whole pixel at a time (never below 60%), so the text is never an odd, squeezed size.
+                float floor = Math.Max(8f, (float)Math.Floor(font.Size * 0.6f));
+                for (float px = font.Size; px >= floor; px -= 1f)
                 {
-                    if (f < 1f)
+                    if (px < font.Size)
                     {
                         if (own) use.Dispose();
-                        use = new Font(font.FontFamily, font.Size * f, font.Style, GraphicsUnit.Pixel);
+                        use = new Font(font.FontFamily, px, font.Style, GraphicsUnit.Pixel);
                         own = true;
                     }
                     var plain = flags & ~TextFormatFlags.EndEllipsis;
@@ -284,6 +286,7 @@ namespace Krabbz.Blynclight
         // The picture for an icon like "img:1a2b3c4d", or null if it isn't one or can't be read (the tile then shows the star).
         public static Image Load(string icon)
         {
+            if (DeckIcon.IsValidResource(icon)) return LoadBuiltIn(icon);
             if (!DeckIcon.IsValidPicture(icon)) return null;
             lock (cache)
             {
@@ -298,6 +301,29 @@ namespace Krabbz.Blynclight
                             image = new Bitmap(loaded);   // a copy, so the file isn't held open
                 }
                 catch (Exception ex) { Program.LogError("Loading a button picture", ex); image = null; }
+                cache[icon] = image;
+                return image;
+            }
+        }
+
+        // The pictures built into the program (Google, ShowHud, ShowOPS), kept as resources named quick-<name>.png.
+        static Image LoadBuiltIn(string icon)
+        {
+            lock (cache)
+            {
+                Image image;
+                if (cache.TryGetValue(icon, out image)) return image;
+                try
+                {
+                    string name = "quick-" + icon.Substring(DeckIcon.ResPrefix.Length) + ".png";
+                    using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+                    {
+                        if (stream != null)
+                            using (var loaded = Image.FromStream(stream))
+                                image = new Bitmap(loaded);
+                    }
+                }
+                catch (Exception ex) { Program.LogError("Loading a built-in button picture", ex); image = null; }
                 cache[icon] = image;
                 return image;
             }
@@ -512,6 +538,134 @@ namespace Krabbz.Blynclight
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
     }
 
+    // One small Quick Click key: icon only, about a third of a big key, with a slightly larger click area, a tooltip
+    // (set by the form) and an accessible name. The "+" key adds a button.
+    class DeckQuickKey : Control
+    {
+        public CustomButton Button;     // null for the "+" key
+        public bool Plus, Full;
+        public Image Picture;           // shared, not ours to dispose
+        public DeckPalette Palette;
+        public float Scale = 1f;
+        public Action Activated;        // clicked (or Enter / Space)
+        public Action<Point> RightClicked;   // screen point
+        public Action<Point> Dropped;        // dragged and let go at this screen point
+        bool hover, pressed, dragging;
+        Point downAt;
+        Font emoji;
+        float emojiFor;
+
+        public const int BodyPx = 24, AreaPx = 28;
+
+        public DeckQuickKey()
+        {
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Selectable, true);
+            TabStop = true;
+            Cursor = Cursors.Hand;
+            AccessibleRole = AccessibleRole.PushButton;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && emoji != null) { emoji.Dispose(); emoji = null; }
+            base.Dispose(disposing);
+        }
+
+        // The visible key, centred in the (slightly larger) click area.
+        public Rectangle Body
+        {
+            get
+            {
+                int s = Math.Min(Math.Min(Width, Height), (int)Math.Round(BodyPx * Scale));
+                return new Rectangle((Width - s) / 2, (Height - s) / 2, s, s);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(BackColor);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            var body = Body;
+            var p = Palette;
+            Color fill = pressed ? p.Border : hover || Focused ? p.TileHover : p.Tile;
+            Theme.FillRounded(g, body, 6, fill, Focused ? p.Accent : p.Border);
+            var inner = Rectangle.Inflate(body, -4, -4);
+            if (Plus)
+            {
+                Color c = Full ? Color.FromArgb(110, p.Muted) : p.Muted;
+                using (var pen = new Pen(c, 1.6f))
+                {
+                    int cx = body.Left + body.Width / 2, cy = body.Top + body.Height / 2, r = Math.Max(3, body.Width / 5);
+                    g.DrawLine(pen, cx - r, cy, cx + r, cy);
+                    g.DrawLine(pen, cx, cy - r, cx, cy + r);
+                }
+            }
+            else if (Picture != null)
+            {
+                float k = Math.Min(inner.Width / (float)Picture.Width, inner.Height / (float)Picture.Height);
+                int w = Math.Max(1, (int)Math.Round(Picture.Width * k)), h = Math.Max(1, (int)Math.Round(Picture.Height * k));
+                g.DrawImage(Picture, new Rectangle(inner.Left + (inner.Width - w) / 2, inner.Top + (inner.Height - h) / 2, w, h));
+            }
+            else if (Button != null)
+            {
+                if (emoji == null || emojiFor != Scale)
+                {
+                    if (emoji != null) emoji.Dispose();
+                    emoji = new Font("Segoe UI Emoji", (float)Math.Max(10, Math.Round(13 * Scale)), FontStyle.Regular, GraphicsUnit.Pixel);
+                    emojiFor = Scale;
+                }
+                string glyph = DeckIcon.IsPicture(Button.Icon) || DeckIcon.IsResource(Button.Icon) ? "\u2B50" : Button.Icon;
+                TextRenderer.DrawText(g, glyph, emoji, body, p.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
+        }
+
+        protected override bool IsInputKey(Keys key) { return key == Keys.Enter || key == Keys.Space || base.IsInputKey(key); }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if ((e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) && Activated != null) { e.Handled = true; Activated(); }
+            base.OnKeyDown(e);
+        }
+
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left) { pressed = true; dragging = false; downAt = e.Location; Invalidate(); }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (pressed && !dragging && Dropped != null && !Plus && (Math.Abs(e.X - downAt.X) > 6 || Math.Abs(e.Y - downAt.Y) > 6))
+            {
+                dragging = true;
+                Cursor = Cursors.SizeAll;
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            bool wasPressed = pressed, wasDragging = dragging;
+            pressed = false; dragging = false;
+            Cursor = Cursors.Hand;
+            Invalidate();
+            if (e.Button == MouseButtons.Right && RightClicked != null) RightClicked(PointToScreen(e.Location));
+            else if (e.Button == MouseButtons.Left && wasPressed)
+            {
+                if (wasDragging) { if (Dropped != null) Dropped(PointToScreen(e.Location)); }
+                else if (ClientRectangle.Contains(e.Location) && Activated != null) Activated();
+            }
+            base.OnMouseUp(e);
+        }
+    }
+
     // What the calendar card shows: today's meetings still to come, or why there are none to show.
     class DeckAgendaData
     {
@@ -704,7 +858,22 @@ namespace Krabbz.Blynclight
         public int RowH { get { return (int)(24 * Scale); } }
         public int HeadH { get { return (int)(16 * Scale); } }
         int RowCount { get { return Rows.Count + (NoneToday ? 1 : 0); } }
-        public int WantedHeight { get { return RowCount == 0 ? 0 : HeadH + RowCount * (RowH + (int)(2 * Scale)); } }
+
+        static bool IsToday(CalendarMeeting m) { return m.StartUtc.ToLocalTime().Date == DateTime.Today; }
+
+        // Rows from today sit under "LATER TODAY" (with a "No more meetings today" row if there are none); rows for other
+        // days get their own "COMING UP" heading.
+        int TodayCount { get { int n = NoneToday ? 1 : 0; foreach (var m in Rows) if (IsToday(m)) n++; return n; } }
+        int ComingCount { get { int n = 0; foreach (var m in Rows) if (!IsToday(m)) n++; return n; } }
+
+        public int WantedHeight
+        {
+            get
+            {
+                int heads = (TodayCount > 0 ? 1 : 0) + (ComingCount > 0 ? 1 : 0);
+                return RowCount == 0 ? 0 : heads * HeadH + RowCount * (RowH + (int)(2 * Scale));
+            }
+        }
 
         void MakeFonts()
         {
@@ -731,9 +900,13 @@ namespace Krabbz.Blynclight
             joins.Clear();
             if (RowCount == 0) return;
             const TextFormatFlags One = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
-            DeckFont.Draw(g, "LATER TODAY", bold, new Rectangle(0, 0, Width, HeadH), p.Muted, TextFormatFlags.NoPadding);
             var now = DateTime.UtcNow;
-            int y = HeadH;
+            int y = 0;
+            if (TodayCount > 0)
+            {
+                DeckFont.Draw(g, "LATER TODAY", bold, new Rectangle(0, y, Width, HeadH), p.Muted, TextFormatFlags.NoPadding);
+                y += HeadH;
+            }
             if (NoneToday)
             {
                 var slim = new Rectangle(0, y, Width - 1, RowH);
@@ -742,12 +915,19 @@ namespace Krabbz.Blynclight
                 DeckFont.Draw(g, "No more meetings today", small, new Rectangle((int)(8 * Scale), y, Width - (int)(16 * Scale), RowH), p.Muted, One);
                 y += RowH + (int)(2 * Scale);
             }
+            bool comingDrawn = false;
             foreach (var m in Rows)
             {
+                if (!IsToday(m) && !comingDrawn)
+                {
+                    comingDrawn = true;
+                    DeckFont.Draw(g, "COMING UP", bold, new Rectangle(0, y, Width, HeadH), p.Muted, TextFormatFlags.NoPadding);
+                    y += HeadH;
+                }
                 var row = new Rectangle(0, y, Width - 1, RowH);
                 if (Keypad) DeckPanel.Draw(g, row, p, Scale * 0.6f);
                 else Theme.FillRounded(g, row, 8, p.Tile, p.Border);
-                int x = (int)(8 * Scale), timeW = (int)(84 * Scale);
+                int x = (int)(8 * Scale), timeW = (int)(78 * Scale);
                 DeckFont.Draw(g, DeckAgenda.DayWord(m.StartUtc.ToLocalTime(), DateTime.Today, true) + m.StartUtc.ToLocalTime().ToShortTimeString(), bold, new Rectangle(x, y, timeW, RowH), p.Accent, One);
                 int right = row.Right - (int)(6 * Scale);
                 if (!string.IsNullOrEmpty(m.JoinUrl))
@@ -762,11 +942,17 @@ namespace Krabbz.Blynclight
                     joins.Add(new KeyValuePair<Rectangle, CalendarMeeting>(jr, m));
                     right = jr.Left - (int)(6 * Scale);
                 }
-                string count = DeckAgenda.Countdown(m.StartUtc, m.EndUtc, now);
-                int cw = (int)(78 * Scale);
-                DeckFont.Draw(g, count, small, new Rectangle(right - cw, y, cw, RowH), p.Muted, One | TextFormatFlags.Right);
-                right -= cw + (int)(4 * Scale);
-                DeckFont.Draw(g, DeckAgenda.Shorten(m.Subject, 48), small, new Rectangle(x + timeW + 6, y, Math.Max(10, right - x - timeW - 6), RowH), p.Text, One);
+                // A countdown only for today: the row already names any other day ("in 39h 42m" is hard to use).
+                if (IsToday(m))
+                {
+                    string count = DeckAgenda.Countdown(m.StartUtc, m.EndUtc, now);
+                    int cw = (int)(64 * Scale);
+                    DeckFont.Draw(g, count, small, new Rectangle(right - cw, y, cw, RowH), p.Muted, One | TextFormatFlags.Right);
+                    right -= cw + (int)(4 * Scale);
+                }
+                // The title keeps one readable size and is cut with "..." (never shrunk).
+                var titleBox = new Rectangle(x + timeW + 4, y, Math.Max(10, right - x - timeW - 4), RowH);
+                TextRenderer.DrawText(g, m.Subject, small, titleBox, p.Text, One);
                 y += RowH + (int)(2 * Scale);
             }
         }
@@ -1004,6 +1190,10 @@ namespace Krabbz.Blynclight
         }
 
         // Builds the tiles from the current settings (buttons, custom buttons, colours). Keeps the deck where it is.
+        readonly List<DeckQuickKey> quickKeys = new List<DeckQuickKey>();
+        readonly ToolTip quickTips = new ToolTip();
+        List<CustomButton> quickButtons = new List<CustomButton>();
+
         public void Rebuild()
         {
             Disarm();
@@ -1031,6 +1221,10 @@ namespace Krabbz.Blynclight
             int cardW = AppSettings.DeckCalendar ? (int)(150 * scale) : 0;
             int totalW = Pad * 2 + gridW + (cardW > 0 ? CardGap + cardW : 0);
             gridBottom = HeaderH + rows * TileH + (rows - 1) * Gap;
+            int keysBottom = gridBottom;
+            bool quickOn = AppSettings.DeckQuickRow;
+            int quickArea = (int)Math.Round(DeckQuickKey.AreaPx * scale);
+            if (quickOn) gridBottom += 2 + quickArea;
             ClientSize = new Size(totalW, gridBottom + StatusH + BottomPad);
             close.Bounds = new Rectangle(ClientSize.Width - 34, 2, 28, 26);
             mini.Bounds = new Rectangle(ClientSize.Width - 62, 2, 28, 26);
@@ -1043,6 +1237,7 @@ namespace Krabbz.Blynclight
             foreach (var t in tiles) t.Visible = !AppSettings.DeckCollapsed;
             card.Bounds = new Rectangle(Pad + gridW + CardGap, HeaderH, cardW, Math.Min(rows, 2) * TileH + (Math.Min(rows, 2) - 1) * Gap);
             later.Bounds = new Rectangle(Pad, gridBottom + Gap, totalW - Pad * 2, 0);
+            BuildQuickRow(quickOn, scale, Pad + (gridW) / 2, keysBottom + 2, quickArea);
 
             for (int i = 0; i < items.Count; i++)
             {
@@ -1376,6 +1571,153 @@ namespace Krabbz.Blynclight
                     tile.Invalidate();
                 }
             }
+        }
+
+        // The Quick Click row: small icon-only keys centred under the big keys.
+        void BuildQuickRow(bool on, float scale, int centerX, int top, int area)
+        {
+            foreach (var k in quickKeys) { quickTips.SetToolTip(k, null); Controls.Remove(k); k.Dispose(); }
+            quickKeys.Clear();
+            quickButtons = on ? AppSettings.DeckQuickButtons : new List<CustomButton>();
+            if (!on) return;
+            bool full = quickButtons.Count >= QuickButtons.Max;
+            int count = quickButtons.Count + 1;   // and the "+" key
+            int gap = (int)Math.Round(2 * scale);
+            int width = count * area + (count - 1) * gap;
+            int x = centerX - width / 2;
+            for (int i = 0; i < count; i++)
+            {
+                int index = i;
+                bool plus = i == quickButtons.Count;
+                var key = new DeckQuickKey
+                {
+                    Plus = plus, Full = plus && full, Palette = palette, Scale = scale,
+                    BackColor = BackColor,
+                    Bounds = new Rectangle(x + i * (area + gap), top, area, area),
+                    Visible = !AppSettings.DeckCollapsed,
+                };
+                string name = plus ? (full ? "Add a Quick Click Button (the row is full)" : "Add a Quick Click Button") : quickButtons[i].Label;
+                if (!plus) { key.Button = quickButtons[i]; key.Picture = DeckPictures.Load(quickButtons[i].Icon); }
+                key.AccessibleName = name;
+                quickTips.SetToolTip(key, name);
+                key.Activated = delegate { Program.Guard("Meeting controls", () => QuickClicked(index)); };
+                key.RightClicked = delegate(Point screen) { Program.Guard("Meeting controls", () => ShowQuickMenu(index, screen)); };
+                key.Dropped = delegate(Point screen) { BeginInvoke((Action)delegate { Program.Guard("Meeting controls", () => DropQuick(index, screen)); }); };
+                quickKeys.Add(key);
+                Controls.Add(key);
+            }
+        }
+
+        internal int QuickKeyCount { get { return quickKeys.Count; } }
+
+        // True when every visible part of the window lies inside it (nothing hangs off the bottom or the side).
+        internal string FirstOutsideChild()
+        {
+            foreach (Control c in Controls)
+                if (c.Visible && c.Height > 0 && c.Width > 0 && !ClientRectangle.Contains(c.Bounds) && !(c is DeckGrip))
+                    return c.GetType().Name + " " + c.Bounds + " in " + ClientRectangle;
+            return null;
+        }
+
+        void SaveQuick(List<CustomButton> list)
+        {
+            AppSettings.DeckQuickButtons = list;
+            Rebuild();
+        }
+
+        void QuickClicked(int index)
+        {
+            if (index == quickButtons.Count)
+            {
+                if (quickButtons.Count >= QuickButtons.Max)
+                {
+                    ShowNote("Quick Click Buttons are full (" + QuickButtons.Max + "). Right-click one to remove it.");
+                    return;
+                }
+                var made = new CustomButton { Id = CustomButton.NewId(), Icon = "\u2B50", Kind = CustomButton.Url, Label = "", Target = "" };
+                using (var dialog = new CustomButtonDialog(made) { QuickMode = true, TopMost = true })
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    var list = new List<CustomButton>(quickButtons);
+                    list.Add(made);
+                    SaveQuick(list);
+                }
+                return;
+            }
+            if (index < 0 || index >= quickButtons.Count) return;
+            var item = new DeckItem { Custom = quickButtons[index] };
+            if (Interlocked.CompareExchange(ref sending, 1, 0) != 0) return;
+            IntPtr foreground = DeckNative.GetForegroundWindow();
+            var windows = DeckNative.VisibleWindows();
+            IntPtr last = lastMeeting;
+            IntPtr self = Handle;
+            Program.Background("Meeting controls", delegate
+            {
+                string problem = null;
+                IntPtr used = IntPtr.Zero;
+                try { problem = DeckRunner.Run(item, foreground, windows, last, self, out used); }
+                catch (Exception ex) { Program.LogError("Quick Click Button", ex); problem = "Something went wrong. See the log."; }
+                finally { Interlocked.Exchange(ref sending, 0); }
+                try
+                {
+                    BeginInvoke((Action)delegate
+                    {
+                        if (used != IntPtr.Zero) lastMeeting = used;
+                        if (problem != null) ShowNote(problem);
+                    });
+                }
+                catch (InvalidOperationException) { }
+            });
+        }
+
+        void ShowQuickMenu(int index, Point screen)
+        {
+            var menu = new ContextMenuStrip();
+            menu.Closed += delegate { BeginInvoke((Action)menu.Dispose); };
+            if (index < quickButtons.Count)
+            {
+                menu.Items.Add("Edit...", null, delegate { Program.Guard("Meeting controls", () => EditQuick(index)); });
+                var left = menu.Items.Add("Move left", null, delegate { MoveQuick(index, -1); });
+                left.Enabled = index > 0;
+                var right = menu.Items.Add("Move right", null, delegate { MoveQuick(index, 1); });
+                right.Enabled = index < quickButtons.Count - 1;
+                menu.Items.Add("Remove", null, delegate
+                {
+                    var list = new List<CustomButton>(quickButtons);
+                    list.RemoveAt(index);
+                    SaveQuick(list);
+                });
+                menu.Items.Add(new ToolStripSeparator());
+            }
+            menu.Items.Add("Hide Quick Click Buttons", null, delegate { AppSettings.DeckQuickRow = false; Rebuild(); });
+            menu.Show(screen);
+        }
+
+        void EditQuick(int index)
+        {
+            if (index < 0 || index >= quickButtons.Count) return;
+            var original = quickButtons[index];
+            var copy = new CustomButton { Id = original.Id, Icon = original.Icon, Label = original.Label, Kind = original.Kind, Target = original.Target, Hotkeys = "" };
+            using (var dialog = new CustomButtonDialog(copy) { QuickMode = true, TopMost = true })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                var list = new List<CustomButton>(quickButtons);
+                list[index] = copy;
+                SaveQuick(list);
+            }
+        }
+
+        void MoveQuick(int index, int step)
+        {
+            var list = new List<CustomButton>(quickButtons);
+            if (QuickButtons.Move(list, index, step)) SaveQuick(list);
+        }
+
+        // A Quick Click key dragged onto another takes its place.
+        void DropQuick(int from, Point screen)
+        {
+            for (int i = 0; i < quickButtons.Count && i < quickKeys.Count; i++)
+                if (i != from && quickKeys[i].RectangleToScreen(quickKeys[i].ClientRectangle).Contains(screen)) { MoveQuick(from, i - from); return; }
         }
 
         void TileClicked(int index)
@@ -1781,6 +2123,7 @@ namespace Krabbz.Blynclight
         void AddDeckItems(ContextMenuStrip menu)
         {
             if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(AppSettings.DeckQuickRow ? "Hide Quick Click Buttons" : "Show Quick Click Buttons", null, delegate { AppSettings.DeckQuickRow = !AppSettings.DeckQuickRow; Rebuild(); });
             menu.Items.Add("Settings...", null, delegate { OpenDeckSettings(); });
             menu.Items.Add("Hotkeys...", null, delegate { OpenDeckSettings(); });
             menu.Items.Add("Style: switch to " + DeckStyle.Other(AppSettings.DeckLook), null, delegate { AppSettings.DeckLook = DeckStyle.Other(AppSettings.DeckLook); Rebuild(); });

@@ -120,6 +120,9 @@ static class DeckSmoke
                 Pump(400);
                 Check("The deck with meetings is on a screen", deck.Width > 380, deck.Width + "x" + deck.Height);
                 Save(deck, Path.Combine(outDir, "deck-meetings.png"));
+                Check("The Quick Click row has Google, ShowHud, ShowOPS and the + key", deck.QuickKeyCount == 4, deck.QuickKeyCount.ToString());
+                Check("The built-in Quick Click pictures are in the program", DeckPictures.Load("res:google") != null && DeckPictures.Load("res:showhud") != null && DeckPictures.Load("res:showops") != null);
+                Check("Nothing hangs outside the window", deck.FirstOutsideChild() == null, deck.FirstOutsideChild());
                 // The window's shape must follow its size when it grows and shrinks (rows come and go, the user resizes), both
                 // where Windows rounds the corners and where the program cuts them (Windows 10).
                 foreach (bool cut in new[] { false, true })
@@ -132,7 +135,7 @@ static class DeckSmoke
                     deck.ShowSample(few, state, "Teams"); Pump(300);
                     Check("Shape matches the window (" + mode + ", few rows)", deck.ShapeMatches, deck.Width + "x" + deck.Height);
                     deck.ShowSample(sample, state, "Teams"); Pump(300);
-                    Check("Shape matches the window (" + mode + ", more rows)", deck.ShapeMatches, deck.Width + "x" + deck.Height);
+                    Check("Shape matches the window (" + mode + ", more rows)", deck.ShapeMatches && deck.FirstOutsideChild() == null, deck.Width + "x" + deck.Height + " " + deck.FirstOutsideChild());
                     deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, state, "Teams"); Pump(300);
                     Check("Shape matches the window (" + mode + ", no meetings)", deck.ShapeMatches, deck.Width + "x" + deck.Height);
                     var before = deck.Size;
