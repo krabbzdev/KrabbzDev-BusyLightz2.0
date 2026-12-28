@@ -197,6 +197,12 @@ namespace Krabbz.Blynclight
                     area.Right - open[i].Width - MeetingAlertForm.Margin,
                     area.Bottom - MeetingAlertForm.Margin - fromBottom * MeetingAlertForm.FormHeight - (fromBottom - 1) * MeetingAlertForm.Gap);
             }
+            if (open.Count > 0)
+            {
+                float dpi;
+                using (var g = open[0].CreateGraphics()) dpi = g.DpiX;
+                Program.LogEvent("Meeting alert placed at " + open[open.Count - 1].Location + " (work area " + area + ", " + dpi + " dpi)");
+            }
         }
 
         public void Dispose()
