@@ -221,7 +221,7 @@ namespace Krabbz.Blynclight
             StartPosition = FormStartPosition.CenterScreen;
             TopMost = true;
             Font = new Font("Segoe UI", 10);
-            ClientSize = new Size(560, 500);
+            ClientSize = new Size(560, 546);
 
             header.Bounds = new Rectangle(0, 0, 560, 176);
             header.Paint += PaintHeader;
