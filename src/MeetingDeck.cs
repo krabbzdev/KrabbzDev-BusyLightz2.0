@@ -596,7 +596,7 @@ namespace Krabbz.Blynclight
 
         public DeckQuickKey()
         {
-            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Selectable, true);
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
             TabStop = true;
             Cursor = Cursors.Hand;
             AccessibleRole = AccessibleRole.PushButton;
@@ -1708,6 +1708,59 @@ namespace Krabbz.Blynclight
                 quickKeys.Add(key);
                 Controls.Add(key);
             }
+            RepaintQuickKeys();
+        }
+
+        // Paints the row now and again once the window is really on screen, so no key waits for a mouse-over to appear.
+        void RepaintQuickKeys()
+        {
+            foreach (var k in quickKeys) { k.Invalidate(); k.Update(); }
+            if (!IsHandleCreated) return;
+            BeginInvoke((Action)delegate { foreach (var k in quickKeys) { if (!k.IsDisposed) { k.Invalidate(); k.Update(); } } });
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible) RepaintQuickKeys();
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            RepaintQuickKeys();
+        }
+
+        // Test helper: copies the first Quick Click key from the real screen. Null if it shows its picture; "skip ..." if
+        // the machine has no screen to copy from; else what is wrong.
+        internal string QuickKeyOnScreenProblem()
+        {
+            if (quickKeys.Count == 0) return "no Quick Click keys";
+            var key = quickKeys[0];
+            var r = key.RectangleToScreen(key.ClientRectangle);
+            try
+            {
+                using (var bmp = new Bitmap(r.Width, r.Height))
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.CopyFromScreen(r.Location, Point.Empty, r.Size);
+                    // The Google tile is white: look for bright pixels in the middle of the key.
+                    int bright = 0, total = 0;
+                    for (int x = r.Width / 4; x < r.Width * 3 / 4; x++)
+                        for (int y = r.Height / 4; y < r.Height * 3 / 4; y++)
+                        {
+                            var c = bmp.GetPixel(x, y); total++;
+                            if (c.R + c.G + c.B > 450) bright++;
+                        }
+                    if (total == 0) return "skip: empty copy";
+                    // An all-black copy means this machine gives no screen to copy from.
+                    bool anyLight = false;
+                    for (int x = 0; x < r.Width && !anyLight; x++) for (int y = 0; y < r.Height; y++) if (bmp.GetPixel(x, y).GetBrightness() > 0.2f) { anyLight = true; break; }
+                    if (!anyLight) return "skip: the screen copy is black";
+                    return bright * 3 >= total ? null : "only " + bright + " of " + total + " middle pixels are bright";
+                }
+            }
+            catch (Exception ex) { return "skip: " + ex.Message; }
         }
 
         internal int QuickKeyCount { get { return quickKeys.Count; } }

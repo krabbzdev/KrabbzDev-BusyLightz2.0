@@ -148,6 +148,11 @@ static class DeckSmoke
                 Check("The Quick Click row has Google, ShowHud and the + key", deck.QuickKeyCount == 3, deck.QuickKeyCount.ToString());
                 Check("The built-in Quick Click pictures are in the program", DeckPictures.Load("res:google") != null && DeckPictures.Load("res:showhud") != null);
                 Check("Nothing hangs outside the window", deck.FirstOutsideChild() == null, deck.FirstOutsideChild());
+                // What is really on the screen (not a redraw into a bitmap): the first Quick Click key must show its picture
+                // without any mouse-over. Skipped when this machine gives no screen to copy from.
+                string keyShown = deck.QuickKeyOnScreenProblem();
+                Console.WriteLine(keyShown == null ? "PASS The first Quick Click key shows on the real screen" : keyShown.StartsWith("skip") ? "INFO " + keyShown : "FAIL The first Quick Click key shows on the real screen (" + keyShown + ")");
+                if (keyShown != null && !keyShown.StartsWith("skip")) failures++;
                 // The larger Quick Click size (32), and a row with a picture and a made-up button, for the pictures.
                 AppSettings.DeckQuickLarge = true;
                 deck.Rebuild();
