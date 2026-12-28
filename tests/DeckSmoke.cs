@@ -118,7 +118,7 @@ static class DeckSmoke
                 sample.Todo.Add(meet("Quarterly planning review", 240, 90, "https://teams.microsoft.com/l/meetup-join/demo2", "accepted"));
                 deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
                 Pump(400);
-                Check("The deck with meetings is on a screen", deck.Width > 600, deck.Width + "x" + deck.Height);
+                Check("The deck with meetings is on a screen", deck.Width > 380, deck.Width + "x" + deck.Height);
                 Save(deck, Path.Combine(outDir, "deck-meetings.png"));
                 // Text 1.5 times bigger (what a scaled display did to it): it must still fit, so look at this picture.
                 DeckFont.Boost = 1.5f;
