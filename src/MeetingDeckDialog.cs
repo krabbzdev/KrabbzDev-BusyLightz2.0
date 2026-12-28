@@ -187,15 +187,18 @@ namespace Krabbz.Blynclight
                 y += l.Height + 6;
                 return l;
             };
-            Action<RadioButton> radio = r => { r.Bounds = new Rectangle(40, y, 496, 26); Controls.Add(r); y += 28; };
+            // Each pair of choices sits in its own panel, so the two questions are separate groups of radio buttons.
+            Panel group = null;
+            Action startGroup = () => { group = new Panel { Bounds = new Rectangle(24, y, 512, 58), BackColor = Color.Transparent }; Controls.Add(group); };
+            Action<RadioButton> radio = r => { r.Bounds = new Rectangle(16, group.Controls.Count * 28, 496, 26); group.Controls.Add(r); if (group.Controls.Count == 2) y += 58; };
 
             text("1. Open the meeting controls window by itself?", true);
             text("Meeting controls is a small window with Mute, Camera, Hand, Share, Chat, People, Thumbs Up and Leave for Zoom and Teams, plus your next meeting with a Join button. It can pop up on its own when a meeting starts, and goes away when it ends.", false);
-            radio(openYes); radio(openNo);
+            startGroup(); radio(openYes); radio(openNo);
             y += 14;
             text("2. Use keyboard shortcuts (hotkeys)?", true);
             text("Hotkeys press those same buttons from any program, for example Ctrl+Alt+M for Mute and Ctrl+Alt+V for Camera. If another program already uses one of them, you will see a warning. You can pick your own keys.", false);
-            radio(keysYes); radio(keysNo);
+            startGroup(); radio(keysYes); radio(keysNo);
             y += 14;
             text("You can change both later in Settings > Meeting Controls, or with the Show during meetings switch on the window.", false);
             openYes.Checked = autoNow; openNo.Checked = !autoNow;
