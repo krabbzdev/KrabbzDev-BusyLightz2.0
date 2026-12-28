@@ -918,7 +918,7 @@ namespace Krabbz.Blynclight
             Controls.Add(card);
             Controls.Add(later);
             calendarTimer.Tick += delegate { Program.Guard("Meeting controls calendar", RefreshCalendar); };
-            countdownTimer.Tick += delegate { Program.Guard("Meeting controls calendar", ShowAgenda); };
+            countdownTimer.Tick += delegate { Program.Guard("Meeting controls calendar", ShowAgenda); RoundCorners(); };
 
             poll.Tick += delegate { Program.Guard("Meeting controls", CheckMeeting); };
             armTimer.Tick += delegate { Disarm(); };
@@ -1109,6 +1109,7 @@ namespace Krabbz.Blynclight
             int bottom = wanted > 0 ? gridBottom + Gap + wanted : gridBottom;
             int height = AppSettings.DeckCollapsed ? HeaderH + 4 : bottom + StatusH + BottomPad;
             if (ClientSize.Height != height) ClientSize = new Size(ClientSize.Width, height);
+            RoundCorners();
             card.Invalidate();
             later.Invalidate();
             Invalidate();
@@ -1548,8 +1549,6 @@ namespace Krabbz.Blynclight
             TextRenderer.DrawText(g, title, Theme.SmallStrong, new Rectangle(x, 0, titleW, HeaderH), palette.Text, Flags);
             x += titleW + 14;
             var extras = new List<string>();
-            if (AppSettings.DeckClock) extras.Add(DeckHeader.Clock(DateTime.Now, System.Globalization.CultureInfo.CurrentCulture));
-            if (AppSettings.DeckWeather && weatherText.Length > 0) extras.Add(weatherText);
             // A message (or "all hidden") takes the place of the date, time and weather for a few seconds.
             string line = AppSettings.DeckCollapsed ? null : note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Meeting Controls)." : null);
             if (line != null)
@@ -1558,13 +1557,30 @@ namespace Krabbz.Blynclight
                     note != null ? Theme.Red : palette.Muted, Flags | TextFormatFlags.EndEllipsis);
                 return;
             }
-            foreach (string text in extras)
+            // The date and time, then the weather. When they don't both fit, the date gets shorter before the weather is dropped.
+            var now = DateTime.Now;
+            var culture = System.Globalization.CultureInfo.CurrentCulture;
+            string weather = AppSettings.DeckWeather && weatherText.Length > 0 ? weatherText : null;
+            int weatherW = weather == null ? 0 : TextRenderer.MeasureText(g, weather, Theme.Small, new Size(400, HeaderH), Flags).Width;
+            if (AppSettings.DeckClock)
             {
-                int w = TextRenderer.MeasureText(g, text, Theme.Small, new Size(400, HeaderH), Flags).Width;
-                if (x + w > limit) break;
-                TextRenderer.DrawText(g, text, Theme.Small, new Rectangle(x, 0, w, HeaderH), palette.Text, Flags);
-                x += w + 14;
+                string[] clocks = { DeckHeader.Clock(now, culture), DeckHeader.ClockShort(now, culture), DeckHeader.ClockTime(now, culture) };
+                var widths = new int[clocks.Length];
+                for (int i = 0; i < clocks.Length; i++) widths[i] = TextRenderer.MeasureText(g, clocks[i], Theme.Small, new Size(400, HeaderH), Flags).Width;
+                int pick = DeckHeader.PickClock(widths, weatherW, 14, limit - x);
+                if (pick >= 0)
+                {
+                    TextRenderer.DrawText(g, clocks[pick], Theme.Small, new Rectangle(x, 0, widths[pick], HeaderH), palette.Text, Flags);
+                    x += widths[pick] + 14;
+                }
+                else if (weather == null || weatherW > limit - x)   // not even the time and the weather fit: the time alone
+                {
+                    if (widths[2] <= limit - x) TextRenderer.DrawText(g, clocks[2], Theme.Small, new Rectangle(x, 0, widths[2], HeaderH), palette.Text, Flags);
+                    weather = null;
+                }
             }
+            if (weather != null && x + weatherW <= limit)
+                TextRenderer.DrawText(g, weather, Theme.Small, new Rectangle(x, 0, weatherW, HeaderH), palette.Text, Flags);
         }
 
         void ToggleCollapsed()
@@ -1647,6 +1663,7 @@ namespace Krabbz.Blynclight
         bool windowsRounds;   // Windows 11 rounds the window itself (smooth); otherwise we cut the corners
 
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -1654,7 +1671,11 @@ namespace Krabbz.Blynclight
             try
             {
                 int round = 2;   // DWMWCP_ROUND
-                windowsRounds = DwmSetWindowAttribute(Handle, 33, ref round, 4) == 0;   // 33 = DWMWA_WINDOW_CORNER_PREFERENCE
+                int set = DwmSetWindowAttribute(Handle, 33, ref round, 4);   // 33 = DWMWA_WINDOW_CORNER_PREFERENCE
+                int back = 0;
+                // Only trust it when Windows reads the preference back: some Windows 10 builds accept the call and do nothing,
+                // which left a cut-out and Windows' own outline both on screen.
+                windowsRounds = set == 0 && DwmGetWindowAttribute(Handle, 33, out back, 4) == 0 && back == 2;
             }
             catch (Exception) { windowsRounds = false; }   // Windows 10: no such setting
             RoundCorners();
@@ -1662,15 +1683,61 @@ namespace Krabbz.Blynclight
 
         // Rounds the window's outer corners to match the keys. Windows 10 doesn't do it for us, so the window is cut to the
         // rounded shape and the border is drawn along the curve.
+        [StructLayout(LayoutKind.Sequential)] struct WinRect { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out WinRect rect);
+
+        // Test hook: pretend Windows doesn't round windows (Windows 10), to check the cut-out path on any PC.
+        internal static bool ForceCutCorners;
+        Size regionSize = Size.Empty;
+
+        // True when the window's shape is right for its current size: Windows 11 rounds it (no cut at all), or the cut
+        // is exactly the window's size.
+        internal bool ShapeMatches
+        {
+            get
+            {
+                if (!IsHandleCreated) return true;
+                if (windowsRounds && !ForceCutCorners) return Region == null;
+                WinRect r;
+                if (!GetWindowRect(Handle, out r)) return true;
+                return Region != null && regionSize.Width == r.Right - r.Left && regionSize.Height == r.Bottom - r.Top;
+            }
+        }
+
         void RoundCorners()
         {
-            if (!IsHandleCreated || windowsRounds || Width < 40 || Height < 40) return;
-            using (var path = Theme.Rounded(new Rectangle(0, 0, Width, Height), CornerRadius * 2))
+            if (!IsHandleCreated) return;
+            if (windowsRounds && !ForceCutCorners)
+            {
+                // Windows rounds it itself; a cut made earlier would show as a second, smaller outline.
+                if (Region != null) { var gone = Region; Region = null; gone.Dispose(); }
+                regionSize = Size.Empty;
+                return;
+            }
+            WinRect r;
+            if (!GetWindowRect(Handle, out r)) return;
+            int w = r.Right - r.Left, h = r.Bottom - r.Top;   // the real size, not a cached one
+            if (w < 40 || h < 40) return;
+            if (Region != null && regionSize.Width == w && regionSize.Height == h) return;
+            using (var path = Theme.Rounded(new Rectangle(0, 0, w, h), CornerRadius * 2))
             {
                 var old = Region;
                 Region = new Region(path);
+                regionSize = new Size(w, h);
                 if (old != null) old.Dispose();
             }
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            RoundCorners();
+        }
+
+        protected override void OnLocationChanged(EventArgs e)
+        {
+            base.OnLocationChanged(e);
+            RoundCorners();   // moving between screens can change the scaling
         }
 
         void PlaceGrip()

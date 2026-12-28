@@ -503,6 +503,26 @@ namespace Krabbz.Blynclight
             return now.ToString("ddd, MMM d", culture) + " \u00B7 " + now.ToString("t", culture);
         }
 
+        // Shorter forms for a narrow title bar: "Dec 28 · 2:04 PM" and "2:04 PM".
+        public static string ClockShort(DateTime now, System.Globalization.CultureInfo culture)
+        {
+            return now.ToString("MMM d", culture) + " \u00B7 " + now.ToString("t", culture);
+        }
+
+        public static string ClockTime(DateTime now, System.Globalization.CultureInfo culture) { return now.ToString("t", culture); }
+
+        // Which clock text to show so the weather still fits: the longest of the three that leaves room for the weather
+        // (width of each given), else none of it. Returns 0 full, 1 short, 2 time only, -1 no clock.
+        public static int PickClock(int[] clockWidths, int weatherWidth, int gap, int available)
+        {
+            for (int i = 0; i < clockWidths.Length; i++)
+            {
+                int need = clockWidths[i] + (weatherWidth > 0 ? gap + weatherWidth : 0);
+                if (need <= available) return i;
+            }
+            return -1;
+        }
+
         static readonly Dictionary<string, string> States = MakeStates();
 
         static Dictionary<string, string> MakeStates()
@@ -826,6 +846,13 @@ namespace Krabbz.Blynclight
 
         public static bool IsPicture(string icon) { return icon != null && icon.StartsWith(Prefix, StringComparison.Ordinal); }
         public static bool IsValidPicture(string icon) { return icon != null && PictureOk.IsMatch(icon); }
+
+        // Pictures that come with the app ("res:google"), for the built-in Quick Click Buttons.
+        public const string ResPrefix = "res:";
+        public static readonly string[] Resources = { "google", "showhud", "showops" };
+        public static bool IsResource(string icon) { return icon != null && icon.StartsWith(ResPrefix, StringComparison.Ordinal); }
+        public static bool IsValidResource(string icon) { return IsResource(icon) && Array.IndexOf(Resources, icon.Substring(ResPrefix.Length)) >= 0; }
+        public static bool HasPicture(string icon) { return IsPicture(icon) || IsResource(icon); }
         public static string PictureOf(string id) { return Prefix + id; }
 
         // Size to scale a picture to so it fits in a square of side max, never bigger than it is.
@@ -865,6 +892,7 @@ namespace Krabbz.Blynclight
         {
             if (string.IsNullOrWhiteSpace(Label)) return "Give the button a label.";
             if (DeckIcon.IsPicture(Icon) && !DeckIcon.IsValidPicture(Icon)) return "The picture is damaged. Choose it again.";
+            if (DeckIcon.IsResource(Icon) && !DeckIcon.IsValidResource(Icon)) return "That built-in picture isn't there.";
             if (Array.IndexOf(Kinds, Kind) < 0) return "Pick what the button does.";
             string t = (Target ?? "").Trim();
             if (t.Length == 0)
@@ -923,6 +951,53 @@ namespace Krabbz.Blynclight
                 if (b.Problem() == null && list.Count < Max) list.Add(b);
             }
             return list;
+        }
+    }
+
+    // The Quick Click Buttons: a slim row of small shortcut keys under the big ones. They are CustomButtons (a website,
+    // an app or file, or keys). Google, ShowHud and ShowOPS are added once per user; a removed one doesn't come back.
+    static class QuickButtons
+    {
+        public const int Max = 8;
+
+        public static List<CustomButton> Defaults()
+        {
+            return new List<CustomButton>
+            {
+                new CustomButton { Id = "qgoogle", Icon = "res:google", Label = "Google", Kind = CustomButton.Url, Target = "https://www.google.com/" },
+                new CustomButton { Id = "qshowhud", Icon = "res:showhud", Label = "ShowHud", Kind = CustomButton.Url, Target = "https://showhud.showtechsolutions.com/" },
+                new CustomButton { Id = "qshowops", Icon = "res:showops", Label = "ShowOPS", Kind = CustomButton.Url, Target = "https://showhud.showtechsolutions.com/ShowOps-EOS/" },
+            };
+        }
+
+        static string Key(string target)
+        {
+            string t = (target ?? "").Trim().ToLowerInvariant();
+            return t.TrimEnd('/');
+        }
+
+        // The user's buttons with the defaults added at the end, except those already there (same address). Never goes over Max.
+        public static List<CustomButton> AddDefaults(IList<CustomButton> existing)
+        {
+            var result = new List<CustomButton>(existing);
+            foreach (var d in Defaults())
+            {
+                bool there = false;
+                foreach (var b in result) if (Key(b.Target) == Key(d.Target)) there = true;
+                if (!there && result.Count < Max) result.Add(d);
+            }
+            return result;
+        }
+
+        // Moves the button at index by step places (-1 left, +1 right); the list is left as it was if that isn't possible.
+        public static bool Move(IList<CustomButton> list, int index, int step)
+        {
+            int to = index + step;
+            if (index < 0 || index >= list.Count || to < 0 || to >= list.Count) return false;
+            var b = list[index];
+            list.RemoveAt(index);
+            list.Insert(to, b);
+            return true;
         }
     }
 

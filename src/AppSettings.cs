@@ -148,6 +148,24 @@ namespace Krabbz.Blynclight
         public static string DeckWeatherUnit { get { return GetString("DeckWeatherUnit") == "C" ? "C" : "F"; } set { SetString("DeckWeatherUnit", value == "C" ? "C" : "F"); } }
         public static bool DeckCollapsed { get { return Get("DeckCollapsed", false); } set { Set("DeckCollapsed", value); } }
         public static string DeckLook { get { return DeckStyle.Valid(GetString("DeckLook")); } set { SetString("DeckLook", DeckStyle.Valid(value)); } }
+        public static bool DeckQuickRow { get { return Get("DeckQuickRow", true); } set { Set("DeckQuickRow", value); } }
+        // The Quick Click Buttons. Google, ShowHud and ShowOPS are added the first time (once per user, matched by address),
+        // so a button the user removes stays removed.
+        internal static List<CustomButton> DeckQuickButtons
+        {
+            get
+            {
+                var saved = CustomButton.Deserialize(GetString("DeckQuickButtons"));
+                if (!Get("DeckQuickSeeded", false))
+                {
+                    saved = QuickButtons.AddDefaults(saved);
+                    SetString("DeckQuickButtons", CustomButton.Serialize(saved));
+                    Set("DeckQuickSeeded", true);
+                }
+                return saved;
+            }
+            set { SetString("DeckQuickButtons", CustomButton.Serialize(value)); Set("DeckQuickSeeded", true); }
+        }
         public static int DeckColumns
         {
             get { return Ranged("DeckColumns", DeckLayout.MinColumns, DeckLayout.MaxColumns, DeckLayout.DefaultColumns); }

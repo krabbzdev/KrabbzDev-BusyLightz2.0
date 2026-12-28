@@ -120,6 +120,34 @@ static class DeckSmoke
                 Pump(400);
                 Check("The deck with meetings is on a screen", deck.Width > 380, deck.Width + "x" + deck.Height);
                 Save(deck, Path.Combine(outDir, "deck-meetings.png"));
+                // The window's shape must follow its size when it grows and shrinks (rows come and go, the user resizes), both
+                // where Windows rounds the corners and where the program cuts them (Windows 10).
+                foreach (bool cut in new[] { false, true })
+                {
+                    MeetingDeckForm.ForceCutCorners = cut;
+                    string mode = cut ? "cut corners" : "Windows corners";
+                    var few = new DeckAgendaData { Status = DeckAgendaData.Ok };
+                    few.Todo.Add(meet("Only meeting", 12, 30, "https://teams.microsoft.com/l/meetup-join/demo", "accepted"));
+                    var state = new MeetingState { Muted = true, CameraOn = true, HandUp = false, Sharing = false };
+                    deck.ShowSample(few, state, "Teams"); Pump(300);
+                    Check("Shape matches the window (" + mode + ", few rows)", deck.ShapeMatches, deck.Width + "x" + deck.Height);
+                    deck.ShowSample(sample, state, "Teams"); Pump(300);
+                    Check("Shape matches the window (" + mode + ", more rows)", deck.ShapeMatches, deck.Width + "x" + deck.Height);
+                    deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, state, "Teams"); Pump(300);
+                    Check("Shape matches the window (" + mode + ", no meetings)", deck.ShapeMatches, deck.Width + "x" + deck.Height);
+                    var before = deck.Size;
+                    deck.Size = new Size(before.Width + 120, before.Height + 90); Pump(300);
+                    Check("Shape matches the window (" + mode + ", dragged bigger)", deck.ShapeMatches, deck.Width + "x" + deck.Height);
+                    deck.Size = before; Pump(300);
+                    Check("Shape matches the window (" + mode + ", back to normal)", deck.ShapeMatches, deck.Width + "x" + deck.Height);
+                    if (cut)
+                    {
+                        // The bottom of a cut window is really there: its bottom-centre pixel is inside the region.
+                        Check("Nothing is cut off at the bottom (" + mode + ")", deck.Region != null && deck.Region.IsVisible(new Point(deck.Width / 2, deck.Height - 3)));
+                    }
+                    deck.ShowSample(sample, state, "Teams"); Pump(300);
+                }
+                MeetingDeckForm.ForceCutCorners = false;
                 // Text 1.5 times bigger (what a scaled display did to it): it must still fit, so look at this picture.
                 DeckFont.Boost = 1.5f;
                 deck.Rebuild();
