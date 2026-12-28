@@ -386,6 +386,8 @@ static class DeckModelTests
         var stamp = new DateTime(2026, 12, 28, 15, 7, 0);
         var us = new System.Globalization.CultureInfo("en-US");
         Check("Short clock forms", DeckHeader.ClockShort(stamp, us) == "Dec 28 \u00B7 3:07 PM" && DeckHeader.ClockTime(stamp, us) == "3:07 PM");
+        Check("Default size is 130 and tiles land on whole pixels", DeckLayout.DefaultSize == 130 && DeckLayout.RoundTo4(66 * 1.3) == 84 && DeckLayout.RoundTo4(74 * 1.3) == 96 && DeckLayout.RoundTo4(3) == 4);
+        Check("Tile sizes are multiples of 4 at every size", DeckLayout.RoundTo4(66 * 0.7) % 4 == 0 && DeckLayout.RoundTo4(74 * 2.0) % 4 == 0);
         Check("Columns are kept between 3 and 6", DeckLayout.ClampColumns(1) == 3 && DeckLayout.ClampColumns(9) == 6 && DeckLayout.ClampColumns(5) == 5);
     }
 

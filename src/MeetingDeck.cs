@@ -879,7 +879,7 @@ namespace Krabbz.Blynclight
             line(DeckAgenda.DayWord(next.StartUtc.ToLocalTime(), DateTime.Today, false) + AgendaDraw.Times(next), small, p.Muted, (int)(18 * Scale));
             string app = DeckAgendaStyle.AppOf(next);
             string count = DeckAgenda.Countdown(next.StartUtc, next.EndUtc, now);
-            DeckFont.Draw(g, count, body, new Rectangle(area.X, y, area.Width, (int)(20 * Scale)), p.Accent, TextFormatFlags.NoPadding);
+            DeckFont.Draw(g, count, head, new Rectangle(area.X, y, area.Width, (int)(20 * Scale)), p.Accent, TextFormatFlags.NoPadding);
             if (app != null)
             {
                 int w = TextRenderer.MeasureText(g, count, body).Width + (int)(8 * Scale);
@@ -1300,14 +1300,14 @@ namespace Krabbz.Blynclight
             items = BuildItems();
             Columns = AppSettings.DeckColumns;
             float scale = AppSettings.DeckSize / 100f;
-            TileW = (int)(66 * scale);   // just big enough for the icon and its label
-            TileH = (int)(74 * scale);
+            TileW = DeckLayout.RoundTo4(66 * scale);   // just big enough for the icon and its label; a multiple of 4 so it is whole pixels at 125% and 150% too
+            TileH = DeckLayout.RoundTo4(74 * scale);
             Opacity = AppSettings.DeckOpacity / 100.0;
             bool colorful = AppSettings.DeckColorful;
 
             int rows = Math.Max(1, (items.Count + Columns - 1) / Columns);
             int gridW = Columns * TileW + (Columns - 1) * Gap;
-            int cardW = AppSettings.DeckCalendar ? (int)(150 * scale) : 0;
+            int cardW = AppSettings.DeckCalendar ? DeckLayout.RoundTo4(150 * scale) : 0;
             int totalW = Pad * 2 + gridW + (cardW > 0 ? CardGap + cardW : 0);
             gridBottom = HeaderH + rows * TileH + (rows - 1) * Gap;
             int keysBottom = gridBottom;

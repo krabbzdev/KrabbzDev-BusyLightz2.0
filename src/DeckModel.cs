@@ -290,9 +290,12 @@ namespace Krabbz.Blynclight
         public const int MinColumns = 3, MaxColumns = 6, DefaultColumns = 4;
         public static int ClampColumns(int value) { return value < MinColumns ? MinColumns : value > MaxColumns ? MaxColumns : value; }
 
-        public const int DefaultSize = 100, MinSize = 70, MaxSize = 200;
+        public const int DefaultSize = 130, MinSize = 70, MaxSize = 200;   // 130: what people liked on screen; whole pixels at 100/125/150% scaling (see RoundTo4)
         public static readonly string[] SizeNames = { "Normal", "Large", "Extra large" };
-        public static readonly int[] SizePercents = { 100, 125, 150 };
+        public static readonly int[] SizePercents = { 130, 160, 190 };
+
+        // Whole pixels at 100%, 125% and 150% display scaling: a multiple of 4.
+        public static int RoundTo4(double px) { return Math.Max(4, (int)Math.Round(px / 4.0) * 4); }
 
         // Tile colours to pick from: name, #RRGGBB. The empty one means "as the theme says".
         public static readonly string[][] Presets =
