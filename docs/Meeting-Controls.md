@@ -48,6 +48,16 @@ The **Meeting Controls** page in Settings has everything for the deck in one pla
 
 The deck remembers where you drag it.
 
+## Quick Click Buttons
+
+A slim row of small buttons sits under the big keys, centred. Google and ShowHud come with it. Point at a button to see its name.
+
+- **Add your own:** press the **+** at the end. Pick a website, an app or file, or keys to send. You can use an emoji or your own picture. The row holds up to 8.
+- **Edit, move or remove:** right-click a button. You can also drag one onto another to reorder.
+- **Hide the row:** right-click the deck and choose **Hide Quick Click Buttons**, or switch it off in Settings > Meeting Controls.
+- **Size:** 32 pixels by default. Turn off **Larger Quick Click Buttons** in Settings for 24.
+- **Restore:** Settings > Meeting Controls > **Restore Google and ShowHud** puts back any you removed.
+
 ## Hotkeys
 
 Every button has a system-wide hotkey. They work from any program, even when the deck is hidden, as long as Meeting controls isn't Off.

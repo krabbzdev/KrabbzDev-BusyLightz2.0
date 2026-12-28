@@ -149,6 +149,8 @@ static class DeckSmoke
                 deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
                 Pump(300);
                 Save(deck, Path.Combine(outDir, "deck-quick-small.png"));
+                AppSettings.DeckQuickLarge = true;   // the default
+                deck.Rebuild();
                 // The window's shape must follow its size when it grows and shrinks (rows come and go, the user resizes), both
                 // where Windows rounds the corners and where the program cuts them (Windows 10).
                 foreach (bool cut in new[] { false, true })

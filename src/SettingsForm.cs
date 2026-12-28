@@ -329,7 +329,7 @@ namespace Krabbz.Blynclight
             Box("Show the Quick Click Buttons row", AppSettings.DeckQuickRow, v => { AppSettings.DeckQuickRow = v; tray.ApplySettings(); },
                 help: "A slim row of small buttons under the big keys. Google and ShowHud come with it. Right-click one on the deck to edit, move or remove it, drag to reorder, or press the + at the end to add your own (up to " + QuickButtons.Max + ").");
             Box("Larger Quick Click Buttons", AppSettings.DeckQuickLarge, v => { AppSettings.DeckQuickLarge = v; tray.ApplySettings(); },
-                help: "Makes the small buttons a little bigger (32 instead of 24 pixels).");
+                help: "On: 32 pixels (the default). Off: a smaller 24 pixels.");
             var quickRestore = new ModernButton { Text = "Restore Google and ShowHud", Bounds = new Rectangle(24, y, 320, 32) };
             var quickStatus = new Label { AutoSize = false, Bounds = new Rectangle(352, y + 6, width - 376, 24) };
             quickRestore.Click += delegate
