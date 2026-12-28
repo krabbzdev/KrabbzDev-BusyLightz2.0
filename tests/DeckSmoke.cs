@@ -137,6 +137,7 @@ static class DeckSmoke
                     new CustomButton { Id = "deadbeef", Icon = "img:deadbeef", Label = "Sample A", Kind = CustomButton.Url, Target = "https://example.com/" },
                     new CustomButton { Id = "feedbeef", Icon = "\u2B50", Label = "Sample B", Kind = CustomButton.Url, Target = "https://example.com/" },
                 };
+                AppSettings.DeckTheme = "Graphite";   // the dark look the pictures are meant to show
                 AppSettings.DeckCustomButtons = customs;
                 AppSettings.DeckColumns = 5;
                 AppSettings.DeckOrderSaved = "mute,cam,hand,share,c:deadbeef,chat,people,thumbs,leave,c:feedbeef";
@@ -156,6 +157,7 @@ static class DeckSmoke
                 Pump(400);
                 Save(deck, Path.Combine(outDir, "deck-keypad.png"));
                 AppSettings.DeckLook = DeckStyle.Standard;
+                AppSettings.DeckTheme = DeckThemes.Default;
                 AppSettings.DeckColumns = 4;
 
                 AppSettings.DeckOrderSaved = "";
