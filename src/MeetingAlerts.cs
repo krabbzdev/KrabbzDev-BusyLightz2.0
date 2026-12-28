@@ -1124,46 +1124,50 @@ namespace Krabbz.Blynclight
                 return;
             }
 
-            int width = FormWidth - SystemInformation.VerticalScrollBarWidth - 2 * Pad;
-            var now = DateTime.UtcNow;
-            int y = Pad;
-            DateTime busyUntil = DateTime.MinValue;
-            bool anyTimed = false;
-            int nextY = -1; // Where the meeting on now, or the next one, starts (with its free time above it).
-            foreach (var meeting in shown)
+            // Lay the rows out at the full width; if they don't fit the height (so a scroll bar shows), do it again narrower.
+            int room = docked ? Math.Max(0, Height - top - FooterHeight - Frame) : MaxHeight - top - FooterHeight - Frame;
+            int y = 0, nextY = -1;
+            for (int pass = 0; pass < 2; pass++)
             {
-                bool ended = !meeting.IsAllDay && meeting.EndUtc <= now;
-                bool current = !meeting.IsAllDay && meeting.StartUtc <= now && now < meeting.EndUtc;
-                if (nextY < 0 && !meeting.IsAllDay && !ended) nextY = y;
-                // Free time before this meeting, from the later of the last one's end and now.
-                if (!meeting.IsAllDay && anyTimed && meeting.StartUtc > now)
+                while (list.Controls.Count > 0) { var old = list.Controls[0]; list.Controls.RemoveAt(0); old.Dispose(); }
+                int width = FormWidth - 2 * Pad - (pass == 0 ? 0 : SystemInformation.VerticalScrollBarWidth);
+                var now = DateTime.UtcNow;
+                y = Pad;
+                DateTime busyUntil = DateTime.MinValue;
+                bool anyTimed = false;
+                nextY = -1; // Where the meeting on now, or the next one, starts (with its free time above it).
+                foreach (var meeting in shown)
                 {
-                    var from = busyUntil > now ? busyUntil : now;
-                    double free = (meeting.StartUtc - from).TotalMinutes;
-                    if (free >= 15)
+                    bool ended = !meeting.IsAllDay && meeting.EndUtc <= now;
+                    bool current = !meeting.IsAllDay && meeting.StartUtc <= now && now < meeting.EndUtc;
+                    if (nextY < 0 && !meeting.IsAllDay && !ended) nextY = y;
+                    // Free time before this meeting, from the later of the last one's end and now.
+                    if (!meeting.IsAllDay && anyTimed && meeting.StartUtc > now)
                     {
-                        list.Controls.Add(FreeRow(AgendaDraw.Span(free) + " free", y, width));
-                        y += 28;
+                        var from = busyUntil > now ? busyUntil : now;
+                        double free = (meeting.StartUtc - from).TotalMinutes;
+                        if (free >= 15)
+                        {
+                            list.Controls.Add(FreeRow(AgendaDraw.Span(free) + " free", y, width));
+                            y += 28;
+                        }
+                    }
+                    Control row;
+                    int height;
+                    if (ended) { row = MiniRow(meeting, y, width); height = 50; }
+                    else if (current) { row = HeroCard(meeting, y, width); height = 116; }
+                    else { row = Card(meeting, y, width); height = 68; }
+                    list.Controls.Add(row);
+                    y += height + 8;
+                    if (!meeting.IsAllDay)
+                    {
+                        anyTimed = true;
+                        if (meeting.EndUtc > busyUntil) busyUntil = meeting.EndUtc;
                     }
                 }
-                Control row;
-                int height;
-                if (ended) { row = MiniRow(meeting, y, width); height = 50; }
-                else if (current) { row = HeroCard(meeting, y, width); height = 116; }
-                else { row = Card(meeting, y, width); height = 68; }
-                list.Controls.Add(row);
-                y += height + 8;
-                if (!meeting.IsAllDay)
-                {
-                    anyTimed = true;
-                    if (meeting.EndUtc > busyUntil) busyUntil = meeting.EndUtc;
-                }
+                if (pass == 0 && y + 4 <= room) break;
             }
             FitToList(y + 4);
-            // The cards were laid out leaving room for a scroll bar; when the list fits without one, use that room so the
-            // margin on the right matches the left.
-            if (y + 4 <= list.ClientSize.Height)
-                foreach (Control c in list.Controls) c.Width += SystemInformation.VerticalScrollBarWidth;
             // The finished meetings scroll out of sight at the top, so the list opens on the one on now or the next one.
             int target = scrolledToNext ? keepScroll : (nextY > Pad ? nextY - Pad : 0);
             scrolledToNext = true;

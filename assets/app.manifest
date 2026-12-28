@@ -16,13 +16,11 @@
     </application>
   </compatibility>
   <!-- The windows are laid out in pixels. Staying DPI-unaware keeps every window (alerts, settings, the deck) one
-       consistent size: Windows scales it as a whole. Don't remove: loading other libraries can otherwise change this. -->
+       consistent size: Windows scales it as a whole. Don't remove: loading other libraries can otherwise change this.
+       (gdiScaling was tried in 2.50.20: no sharper text, and it blanked the Quick Click pictures. Leave it off.) -->
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
       <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">false</dpiAware>
-      <!-- Windows 10 1703+: draws the text and lines of this DPI-unaware program at the screen's real resolution, so they
-           stay sharp on a scaled display. Older Windows ignores it. -->
-      <gdiScaling xmlns="http://schemas.microsoft.com/SMI/2017/WindowsSettings">true</gdiScaling>
     </windowsSettings>
   </application>
 </assembly>
