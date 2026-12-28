@@ -555,7 +555,13 @@ namespace Krabbz.Blynclight
         Font emoji;
         float emojiFor;
 
-        public const int BodyPx = 24, AreaPx = 28;
+        // About a third of a big key (24) or a larger 32, each with a click area 4 pixels bigger.
+        public static int BodyFor(bool large) { return large ? 32 : 24; }
+        public static int AreaFor(bool large) { return BodyFor(large) + 4; }
+        public bool Large;
+        Bitmap scaled;       // the picture drawn once at the exact on-screen size, so it is crisp
+        Size scaledFor;
+        Image scaledFrom;
 
         public DeckQuickKey()
         {
@@ -568,6 +574,7 @@ namespace Krabbz.Blynclight
         protected override void Dispose(bool disposing)
         {
             if (disposing && emoji != null) { emoji.Dispose(); emoji = null; }
+            if (disposing && scaled != null) { scaled.Dispose(); scaled = null; }
             base.Dispose(disposing);
         }
 
@@ -576,7 +583,7 @@ namespace Krabbz.Blynclight
         {
             get
             {
-                int s = Math.Min(Math.Min(Width, Height), (int)Math.Round(BodyPx * Scale));
+                int s = Math.Min(Math.Min(Width, Height), (int)Math.Round(BodyFor(Large) * Scale));
                 return new Rectangle((Width - s) / 2, (Height - s) / 2, s, s);
             }
         }
@@ -589,36 +596,87 @@ namespace Krabbz.Blynclight
             g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
             var body = Body;
             var p = Palette;
-            Color fill = pressed ? p.Border : hover || Focused ? p.TileHover : p.Tile;
-            Theme.FillRounded(g, body, 6, fill, Focused ? p.Accent : p.Border);
-            var inner = Rectangle.Inflate(body, -4, -4);
+            bool builtIn = Button != null && DeckIcon.IsResource(Button.Icon) && Picture != null;
+            if (builtIn)
+            {
+                // The built-in logos fill the whole key (they are drawn as rounded tiles already): no plate behind them.
+                var pic = ScaledPicture(body.Size);
+                g.DrawImageUnscaled(pic, body.Location);
+                if (hover || Focused || pressed)
+                    using (var pen = new Pen(pressed ? p.Border : p.Accent, 1.5f))
+                    using (var path = Theme.Rounded(new Rectangle(body.Left, body.Top, body.Width - 1, body.Height - 1), Math.Max(6, body.Width / 4)))
+                        g.DrawPath(pen, path);
+                return;
+            }
             if (Plus)
             {
-                Color c = Full ? Color.FromArgb(110, p.Muted) : p.Muted;
-                using (var pen = new Pen(c, 1.6f))
+                // Quiet: just a faint outline and a thin plus, a plate only when pointed at.
+                Color line = Full ? Color.FromArgb(70, p.Muted) : Color.FromArgb(hover || Focused ? 230 : 120, p.Muted);
+                if (hover || Focused) Theme.FillRounded(g, body, 6, p.Tile, line);
+                else using (var pen = new Pen(Color.FromArgb(70, p.Muted), 1f)) using (var path = Theme.Rounded(new Rectangle(body.Left, body.Top, body.Width - 1, body.Height - 1), 12))
+                    g.DrawPath(pen, path);
+                using (var pen = new Pen(line, 1.4f))
                 {
-                    int cx = body.Left + body.Width / 2, cy = body.Top + body.Height / 2, r = Math.Max(3, body.Width / 5);
+                    int cx = body.Left + body.Width / 2, cy = body.Top + body.Height / 2, r = Math.Max(3, body.Width / 6);
                     g.DrawLine(pen, cx - r, cy, cx + r, cy);
                     g.DrawLine(pen, cx, cy - r, cx, cy + r);
                 }
+                return;
             }
-            else if (Picture != null)
+            Color fill = pressed ? p.Border : hover || Focused ? p.TileHover : p.Tile;
+            Theme.FillRounded(g, body, 6, fill, Focused ? p.Accent : p.Border);
+            var inner = Rectangle.Inflate(body, -4, -4);
+            if (Picture != null)
             {
-                float k = Math.Min(inner.Width / (float)Picture.Width, inner.Height / (float)Picture.Height);
-                int w = Math.Max(1, (int)Math.Round(Picture.Width * k)), h = Math.Max(1, (int)Math.Round(Picture.Height * k));
-                g.DrawImage(Picture, new Rectangle(inner.Left + (inner.Width - w) / 2, inner.Top + (inner.Height - h) / 2, w, h));
+                var pic = ScaledPicture(inner.Size);
+                g.DrawImageUnscaled(pic, inner.Left + (inner.Width - pic.Width) / 2, inner.Top + (inner.Height - pic.Height) / 2);
             }
             else if (Button != null)
             {
                 if (emoji == null || emojiFor != Scale)
                 {
                     if (emoji != null) emoji.Dispose();
-                    emoji = new Font("Segoe UI Emoji", (float)Math.Max(10, Math.Round(13 * Scale)), FontStyle.Regular, GraphicsUnit.Pixel);
+                    emoji = new Font("Segoe UI Emoji", (float)Math.Max(10, Math.Round((Large ? 17 : 13) * Scale)), FontStyle.Regular, GraphicsUnit.Pixel);
                     emojiFor = Scale;
                 }
                 string glyph = DeckIcon.IsPicture(Button.Icon) || DeckIcon.IsResource(Button.Icon) ? "\u2B50" : Button.Icon;
                 TextRenderer.DrawText(g, glyph, emoji, body, p.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
+        }
+
+        // The picture fitted into the box and drawn once at exactly that many pixels, taking big pictures down in halves
+        // first so the result is smooth instead of jagged.
+        Bitmap ScaledPicture(Size box)
+        {
+            if (scaled != null && scaledFor == box && ReferenceEquals(scaledFrom, Picture)) return scaled;
+            if (scaled != null) { scaled.Dispose(); scaled = null; }
+            float k = Math.Min(box.Width / (float)Picture.Width, box.Height / (float)Picture.Height);
+            int w = Math.Max(1, (int)Math.Round(Picture.Width * k)), h = Math.Max(1, (int)Math.Round(Picture.Height * k));
+            Bitmap current = new Bitmap(Picture);
+            while (current.Width / 2 >= w && current.Height / 2 >= h)
+            {
+                var half = Resize(current, current.Width / 2, current.Height / 2);
+                current.Dispose();
+                current = half;
+            }
+            var done = Resize(current, w, h);
+            current.Dispose();
+            scaled = done; scaledFor = box; scaledFrom = Picture;
+            return scaled;
+        }
+
+        static Bitmap Resize(Image source, int w, int h)
+        {
+            var result = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (var g = Graphics.FromImage(result))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
+                g.Clear(Color.Transparent);
+                g.DrawImage(source, new Rectangle(0, 0, w, h), 0, 0, source.Width, source.Height, GraphicsUnit.Pixel);
+            }
+            return result;
         }
 
         protected override bool IsInputKey(Keys key) { return key == Keys.Enter || key == Keys.Space || base.IsInputKey(key); }
@@ -1191,7 +1249,7 @@ namespace Krabbz.Blynclight
 
         // Builds the tiles from the current settings (buttons, custom buttons, colours). Keeps the deck where it is.
         readonly List<DeckQuickKey> quickKeys = new List<DeckQuickKey>();
-        readonly ToolTip quickTips = new ToolTip();
+        readonly ToolTip quickTips = new ToolTip { ShowAlways = true, InitialDelay = 300 };   // ShowAlways: the deck never takes focus
         List<CustomButton> quickButtons = new List<CustomButton>();
 
         public void Rebuild()
@@ -1223,7 +1281,7 @@ namespace Krabbz.Blynclight
             gridBottom = HeaderH + rows * TileH + (rows - 1) * Gap;
             int keysBottom = gridBottom;
             bool quickOn = AppSettings.DeckQuickRow;
-            int quickArea = (int)Math.Round(DeckQuickKey.AreaPx * scale);
+            int quickArea = (int)Math.Round(DeckQuickKey.AreaFor(AppSettings.DeckQuickLarge) * scale);
             if (quickOn) gridBottom += 2 + quickArea;
             ClientSize = new Size(totalW, gridBottom + StatusH + BottomPad);
             close.Bounds = new Rectangle(ClientSize.Width - 34, 2, 28, 26);
@@ -1591,7 +1649,7 @@ namespace Krabbz.Blynclight
                 bool plus = i == quickButtons.Count;
                 var key = new DeckQuickKey
                 {
-                    Plus = plus, Full = plus && full, Palette = palette, Scale = scale,
+                    Plus = plus, Full = plus && full, Palette = palette, Scale = scale, Large = AppSettings.DeckQuickLarge,
                     BackColor = BackColor,
                     Bounds = new Rectangle(x + i * (area + gap), top, area, area),
                     Visible = !AppSettings.DeckCollapsed,

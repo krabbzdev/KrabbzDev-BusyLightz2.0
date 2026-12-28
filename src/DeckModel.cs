@@ -849,7 +849,7 @@ namespace Krabbz.Blynclight
 
         // Pictures that come with the app ("res:google"), for the built-in Quick Click Buttons.
         public const string ResPrefix = "res:";
-        public static readonly string[] Resources = { "google", "showhud", "showops" };
+        public static readonly string[] Resources = { "google", "showhud" };
         public static bool IsResource(string icon) { return icon != null && icon.StartsWith(ResPrefix, StringComparison.Ordinal); }
         public static bool IsValidResource(string icon) { return IsResource(icon) && Array.IndexOf(Resources, icon.Substring(ResPrefix.Length)) >= 0; }
         public static bool HasPicture(string icon) { return IsPicture(icon) || IsResource(icon); }
@@ -955,7 +955,7 @@ namespace Krabbz.Blynclight
     }
 
     // The Quick Click Buttons: a slim row of small shortcut keys under the big ones. They are CustomButtons (a website,
-    // an app or file, or keys). Google, ShowHud and ShowOPS are added once per user; a removed one doesn't come back.
+    // an app or file, or keys). Google and ShowHud are added once per user; a removed one doesn't come back.
     static class QuickButtons
     {
         public const int Max = 8;
@@ -966,7 +966,6 @@ namespace Krabbz.Blynclight
             {
                 new CustomButton { Id = "qgoogle", Icon = "res:google", Label = "Google", Kind = CustomButton.Url, Target = "https://www.google.com/" },
                 new CustomButton { Id = "qshowhud", Icon = "res:showhud", Label = "ShowHud", Kind = CustomButton.Url, Target = "https://showhud.showtechsolutions.com/" },
-                new CustomButton { Id = "qshowops", Icon = "res:showops", Label = "ShowOPS", Kind = CustomButton.Url, Target = "https://showhud.showtechsolutions.com/ShowOps-EOS/" },
             };
         }
 

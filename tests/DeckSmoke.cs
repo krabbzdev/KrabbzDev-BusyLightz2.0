@@ -120,9 +120,35 @@ static class DeckSmoke
                 Pump(400);
                 Check("The deck with meetings is on a screen", deck.Width > 380, deck.Width + "x" + deck.Height);
                 Save(deck, Path.Combine(outDir, "deck-meetings.png"));
-                Check("The Quick Click row has Google, ShowHud, ShowOPS and the + key", deck.QuickKeyCount == 4, deck.QuickKeyCount.ToString());
-                Check("The built-in Quick Click pictures are in the program", DeckPictures.Load("res:google") != null && DeckPictures.Load("res:showhud") != null && DeckPictures.Load("res:showops") != null);
+                // No meetings left today, then tomorrow's and the day after's, with long titles: the "COMING UP" heading, no countdown.
+                var coming = new DeckAgendaData { Status = DeckAgendaData.Ok };
+                var tomorrow9 = DateTime.Today.AddDays(1).AddHours(9).ToUniversalTime();
+                Func<string, DateTime, CalendarMeeting> on = (subject, startUtc) =>
+                    new CalendarMeeting { Id = subject, Subject = subject, StartUtc = startUtc, EndUtc = startUtc.AddMinutes(30), JoinUrl = "https://teams.microsoft.com/l/meetup-join/x", Response = "accepted", Location = "" };
+                coming.Todo.Add(on("EOS: ShowTech Morning Huddle and Sync (Teams)", tomorrow9));
+                coming.Todo.Add(on("EOS: Daily Accounting Huddle (ShowTech + Kristen)", tomorrow9.AddDays(1).AddHours(-1)));
+                coming.Todo.Add(on("EOS: ShowTech Morning Huddle and Sync (Teams)", tomorrow9.AddDays(1)));
+                deck.ShowSample(coming, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Teams");
+                Pump(400);
+                Check("Nothing hangs outside the window (coming up)", deck.FirstOutsideChild() == null, deck.FirstOutsideChild());
+                Save(deck, Path.Combine(outDir, "deck-coming-up.png"));
+                deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
+                Pump(300);
+                Check("The Quick Click row has Google, ShowHud and the + key", deck.QuickKeyCount == 3, deck.QuickKeyCount.ToString());
+                Check("The built-in Quick Click pictures are in the program", DeckPictures.Load("res:google") != null && DeckPictures.Load("res:showhud") != null);
                 Check("Nothing hangs outside the window", deck.FirstOutsideChild() == null, deck.FirstOutsideChild());
+                // The larger Quick Click size (32), and a row with a picture and a made-up button, for the pictures.
+                AppSettings.DeckQuickLarge = true;
+                deck.Rebuild();
+                deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
+                Pump(300);
+                Check("Nothing hangs outside the window (large Quick Click)", deck.FirstOutsideChild() == null, deck.FirstOutsideChild());
+                Save(deck, Path.Combine(outDir, "deck-quick-large.png"));
+                AppSettings.DeckQuickLarge = false;
+                deck.Rebuild();
+                deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
+                Pump(300);
+                Save(deck, Path.Combine(outDir, "deck-quick-small.png"));
                 // The window's shape must follow its size when it grows and shrinks (rows come and go, the user resizes), both
                 // where Windows rounds the corners and where the program cuts them (Windows 10).
                 foreach (bool cut in new[] { false, true })
