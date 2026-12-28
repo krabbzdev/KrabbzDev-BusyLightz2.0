@@ -359,6 +359,11 @@ static class DeckModelTests
         Check("Dragging narrower shrinks it", DeckLayout.SizeForWidth(100, 500, 400) == 80);
         Check("Size stays between the limits", DeckLayout.SizeForWidth(100, 500, 5000) == DeckLayout.MaxSize && DeckLayout.SizeForWidth(100, 500, 10) == DeckLayout.MinSize);
         Check("Bad widths keep the size", DeckLayout.SizeForWidth(125, 0, 300) == 125);
+        var today = new DateTime(2026, 12, 28);
+        Check("Today has no day word", DeckAgenda.DayWord(today.AddHours(15), today, false) == "" && DeckAgenda.DayWord(today.AddHours(15), today, true) == "");
+        Check("Tomorrow is named", DeckAgenda.DayWord(today.AddDays(1).AddHours(9), today, false) == "Tomorrow, " && DeckAgenda.DayWord(today.AddDays(1).AddHours(9), today, true) == "Tmrw ");
+        Check("Later days use the weekday", DeckAgenda.DayWord(today.AddDays(2), today, false) == "Wed, " && DeckAgenda.DayWord(today.AddDays(2), today, true) == "Wed ");
+        Check("Keypad is the default style", DeckStyle.Valid(null) == DeckStyle.Keypad && DeckStyle.Valid("Standard") == DeckStyle.Standard && DeckStyle.Valid("junk") == DeckStyle.Keypad);
         Check("Columns are kept between 3 and 6", DeckLayout.ClampColumns(1) == 3 && DeckLayout.ClampColumns(9) == 6 && DeckLayout.ClampColumns(5) == 5);
     }
 

@@ -31,6 +31,14 @@ static class DeckSmoke
         using (var bmp = new Bitmap(c.Width, c.Height))
         {
             c.DrawToBitmap(bmp, new Rectangle(0, 0, c.Width, c.Height));
+            // A window cut to a rounded shape: paint what is outside it light grey, as a light desktop would show.
+            if (c.Region != null)
+                for (int x = 0; x < c.Width; x++)
+                    for (int y = 0; y < c.Height; y++)
+                    {
+                        if (x > 24 && x < c.Width - 25) { if (y > 24 && y < c.Height - 25) { y = c.Height - 25; } }
+                        if (!c.Region.IsVisible(x, y)) bmp.SetPixel(x, y, Color.FromArgb(236, 236, 236));
+                    }
             bmp.Save(path, ImageFormat.Png);
         }
     }
@@ -150,27 +158,51 @@ static class DeckSmoke
                 deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
                 Pump(400);
                 Save(deck, Path.Combine(outDir, "deck-keypad-five.png"));
-                foreach (string variant in new[] { "A", "B", "C" })
-                    foreach (string look in new[] { DeckStyle.Keypad, DeckStyle.Standard })
-                    {
-                        DeckFont.Variant = variant;
-                        AppSettings.DeckLook = look;
-                        deck.Rebuild();
-                        deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
-                        Pump(300);
-                        Save(deck, Path.Combine(outDir, "deck-var-" + variant + "-" + look + ".png"));
-                    }
-                DeckFont.Variant = "";
-                AppSettings.DeckLook = DeckStyle.Keypad;
-                foreach (int pct in new[] { 100, 150 })
+                // Charles's setup: four to a row, nothing left today, and the same with meetings; both styles; 5 and 6 per row; 1.5x text.
+                AppSettings.DeckCustomButtons = new List<CustomButton>();
+                AppSettings.DeckOrderSaved = "";
+                AppSettings.DeckColumns = 4;
+                var empty = new DeckAgendaData { Status = DeckAgendaData.Ok };
+                var tomorrow = new DeckAgendaData { Status = DeckAgendaData.Ok };
+                tomorrow.Todo.Add(meet("Daily stand-up", 60 * 17, 15, "https://teams.microsoft.com/l/meetup-join/demo3", "accepted"));
+                tomorrow.Todo.Add(meet("Budget review", 60 * 19, 45, "https://us02web.zoom.us/j/987654321", "accepted"));
+                var live = new MeetingState { Muted = true, CameraOn = true, HandUp = false, Sharing = false };
+                foreach (string look in new[] { DeckStyle.Keypad, DeckStyle.Standard })
                 {
-                    AppSettings.DeckSize = pct;
+                    AppSettings.DeckLook = look;
                     deck.Rebuild();
-                    deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
+                    deck.ShowSample(empty, new MeetingState(), "No meeting");
                     Pump(300);
-                    Save(deck, Path.Combine(outDir, "deck-size-" + pct + ".png"));
+                    Save(deck, Path.Combine(outDir, "deck-compact-empty-" + look + ".png"));
+                    deck.ShowSample(tomorrow, live, "Teams");
+                    Pump(300);
+                    Save(deck, Path.Combine(outDir, "deck-compact-tomorrow-" + look + ".png"));
+                    deck.ShowSample(sample, live, "Teams");
+                    Pump(300);
+                    Save(deck, Path.Combine(outDir, "deck-compact-meetings-" + look + ".png"));
                 }
+                AppSettings.DeckLook = DeckStyle.Keypad;
+                foreach (int per in new[] { 5, 6 })
+                {
+                    AppSettings.DeckColumns = per;
+                    deck.Rebuild();
+                    deck.ShowSample(sample, live, "Teams");
+                    Pump(300);
+                    Save(deck, Path.Combine(outDir, "deck-compact-" + per + "-per-row.png"));
+                }
+                AppSettings.DeckColumns = 4;
+                AppSettings.DeckSize = 150;
+                deck.Rebuild();
+                deck.ShowSample(sample, live, "Teams");
+                Pump(300);
+                Save(deck, Path.Combine(outDir, "deck-compact-size-150.png"));
                 AppSettings.DeckSize = DeckLayout.DefaultSize;
+                DeckFont.Boost = 1.5f;
+                deck.Rebuild();
+                deck.ShowSample(sample, live, "Teams");
+                Pump(300);
+                Save(deck, Path.Combine(outDir, "deck-compact-big-text.png"));
+                DeckFont.Boost = 1f;
                 AppSettings.DeckCustomButtons = new List<CustomButton>();
                 AppSettings.DeckColumns = 4;
                 deck.Rebuild();

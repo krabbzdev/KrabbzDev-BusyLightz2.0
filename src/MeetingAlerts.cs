@@ -590,6 +590,13 @@ namespace Krabbz.Blynclight
         static extern int SetWindowTheme(IntPtr hwnd, string subAppName, string subIdList);
 
         // Dark scrollbars on a control (Windows 10 and later); left as they are if Windows won't.
+        // A drop-down list in the dark look (no bright white arrow box); left as it is if Windows won't.
+        public static void DarkCombo(Control control)
+        {
+            try { SetWindowTheme(control.Handle, "DarkMode_CFD", null); }
+            catch (Exception) { }
+        }
+
         public static void DarkScrollbars(Control control)
         {
             try { SetWindowTheme(control.Handle, "DarkMode_Explorer", null); }

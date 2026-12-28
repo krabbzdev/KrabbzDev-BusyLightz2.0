@@ -579,7 +579,7 @@ namespace Krabbz.Blynclight
                 if (p.ContentHeight <= pageHeight) continue;
                 int right = width - SystemInformation.VerticalScrollBarWidth - 4;
                 foreach (Control control in p.Controls)
-                    if (control.Right > right) control.Width = Math.Max(10, right - control.Left);
+                    if (control.Right > right - 12) control.Width = Math.Max(10, right - 12 - control.Left);
                 // The cards behind the controls too, so their edge doesn't run under the scroll bar.
                 for (int c = 0; c < p.Cards.Count; c++)
                     if (p.Cards[c].Right > right) p.Cards[c] = new Rectangle(p.Cards[c].X, p.Cards[c].Y, Math.Max(10, right - p.Cards[c].X), p.Cards[c].Height);
@@ -592,6 +592,10 @@ namespace Krabbz.Blynclight
             {
                 Theme.Apply(this);
                 ColorSurfaces();
+                if (AppSettings.DarkMode)
+                    foreach (var settingsPage in pages)
+                        foreach (Control control in settingsPage.Controls)
+                            if (control is ComboBox) AgendaDraw.DarkCombo(control);
             };
             refresh.Tick += delegate { RefreshTeams(); RefreshDevices(); RefreshMeetings(); };
             Shown += delegate { RefreshTeams(); RefreshMeetings(); refresh.Start(); };

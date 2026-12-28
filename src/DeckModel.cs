@@ -272,7 +272,7 @@ namespace Krabbz.Blynclight
     {
         public const string Standard = "Standard", Keypad = "Keypad";
         public static readonly string[] Names = { Standard, Keypad };
-        public static string Valid(string name) { return name == Keypad ? Keypad : Standard; }
+        public static string Valid(string name) { return name == Standard ? Standard : Keypad; }   // Keypad unless the user chose Standard
         public static string Other(string name) { return Valid(name) == Keypad ? Standard : Keypad; }
 
         // The body colour behind the keys: the theme's own, or for the keypad that much closer to black (light themes
@@ -290,7 +290,7 @@ namespace Krabbz.Blynclight
         public const int MinColumns = 3, MaxColumns = 6, DefaultColumns = 4;
         public static int ClampColumns(int value) { return value < MinColumns ? MinColumns : value > MaxColumns ? MaxColumns : value; }
 
-        public const int DefaultSize = 125, MinSize = 70, MaxSize = 200;
+        public const int DefaultSize = 100, MinSize = 70, MaxSize = 200;
         public static readonly string[] SizeNames = { "Normal", "Large", "Extra large" };
         public static readonly int[] SizePercents = { 100, 125, 150 };
 
@@ -416,6 +416,16 @@ namespace Krabbz.Blynclight
             if (allDay || cancelled) return false;
             if (string.Equals(response, "declined", StringComparison.OrdinalIgnoreCase)) return false;
             return endUtc > nowUtc;
+        }
+
+        // The day in front of a time when the meeting isn't today: "Tomorrow, " ("Tmrw " in short form) or "Tue, " ("Tue ").
+        // Empty for today.
+        public static string DayWord(DateTime startLocal, DateTime todayLocal, bool shortForm)
+        {
+            int days = (int)(startLocal.Date - todayLocal.Date).TotalDays;
+            if (days <= 0) return "";
+            if (days == 1) return shortForm ? "Tmrw " : "Tomorrow, ";
+            return startLocal.ToString("ddd", System.Globalization.CultureInfo.InvariantCulture) + (shortForm ? " " : ", ");
         }
 
         // "Now · 12m left", "in 5m", "in 1h 30m", "Starting".
