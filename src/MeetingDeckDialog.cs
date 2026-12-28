@@ -208,7 +208,8 @@ namespace Krabbz.Blynclight
             var later = new Button { Text = "Ask me later", Bounds = new Rectangle(ClientSize.Width - 24 - 140, ClientSize.Height - 52, 140, 36), DialogResult = DialogResult.Cancel };
             Controls.Add(save); Controls.Add(later);
             AcceptButton = save; CancelButton = later;
-            Load += delegate { Theme.Apply(this); };
+            // No radio button starts focused: a focused one is drawn differently and the answers would not look alike.
+            Load += delegate { Theme.Apply(this); ActiveControl = save; };
         }
     }
 }
