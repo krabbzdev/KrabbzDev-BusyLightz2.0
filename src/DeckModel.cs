@@ -423,6 +423,9 @@ namespace Krabbz.Blynclight
 
         // The day in front of a time when the meeting isn't today: "Tomorrow, " ("Tmrw " in short form) or "Tue, " ("Tue ").
         // Empty for today.
+        // How many rows "Coming up" shows: the next two, or as many as the Later today setting if raised above its usual 3.
+        public static int ComingUpMax(int laterCount) { return laterCount > 3 ? laterCount : 2; }
+
         public static string DayWord(DateTime startLocal, DateTime todayLocal, bool shortForm)
         {
             int days = (int)(startLocal.Date - todayLocal.Date).TotalDays;

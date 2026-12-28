@@ -132,6 +132,17 @@ static class DeckSmoke
                 Pump(400);
                 Check("Nothing hangs outside the window (coming up)", deck.FirstOutsideChild() == null, deck.FirstOutsideChild());
                 Save(deck, Path.Combine(outDir, "deck-coming-up.png"));
+                // The same in a dark look, with five meetings on later days: only the next two show under Coming up.
+                string themeBefore = AppSettings.DeckTheme;
+                AppSettings.DeckTheme = "Midnight";
+                deck.Rebuild();
+                coming.Todo.Add(on("Fourth meeting that should not show", tomorrow9.AddDays(2)));
+                coming.Todo.Add(on("Fifth meeting that should not show", tomorrow9.AddDays(3)));
+                deck.ShowSample(coming, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Teams");
+                Pump(400);
+                Save(deck, Path.Combine(outDir, "deck-coming-up-dark.png"));
+                AppSettings.DeckTheme = themeBefore;
+                deck.Rebuild();
                 deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
                 Pump(300);
                 Check("The Quick Click row has Google, ShowHud and the + key", deck.QuickKeyCount == 3, deck.QuickKeyCount.ToString());

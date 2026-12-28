@@ -363,6 +363,7 @@ static class DeckModelTests
         Check("Today has no day word", DeckAgenda.DayWord(today.AddHours(15), today, false) == "" && DeckAgenda.DayWord(today.AddHours(15), today, true) == "");
         Check("Tomorrow is named", DeckAgenda.DayWord(today.AddDays(1).AddHours(9), today, false) == "Tomorrow, " && DeckAgenda.DayWord(today.AddDays(1).AddHours(9), today, true) == "Tmrw ");
         Check("Later days use the weekday", DeckAgenda.DayWord(today.AddDays(2), today, false) == "Wed, " && DeckAgenda.DayWord(today.AddDays(2), today, true) == "Wed ");
+        Check("Coming up shows two rows, more only if the setting was raised", DeckAgenda.ComingUpMax(3) == 2 && DeckAgenda.ComingUpMax(0) == 2 && DeckAgenda.ComingUpMax(5) == 5);
         Check("Keypad is the default style", DeckStyle.Valid(null) == DeckStyle.Keypad && DeckStyle.Valid("Standard") == DeckStyle.Standard && DeckStyle.Valid("junk") == DeckStyle.Keypad);
         var quick = QuickButtons.AddDefaults(new List<CustomButton>());
         Check("Defaults are Google, then ShowHud", quick.Count == 2 && quick[0].Label == "Google" && quick[1].Label == "ShowHud");

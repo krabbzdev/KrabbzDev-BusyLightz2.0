@@ -945,6 +945,7 @@ namespace Krabbz.Blynclight
 
         public bool NoneToday;   // nothing left today: a slim first row says so
         public int RowH { get { return (int)(24 * Scale); } }
+        public int ComingH { get { return (int)(20 * Scale); } }   // slimmer rows for other days
         public int HeadH { get { return (int)(16 * Scale); } }
         int RowCount { get { return Rows.Count + (NoneToday ? 1 : 0); } }
 
@@ -960,7 +961,7 @@ namespace Krabbz.Blynclight
             get
             {
                 int heads = (TodayCount > 0 ? 1 : 0) + (ComingCount > 0 ? 1 : 0);
-                return RowCount == 0 ? 0 : heads * HeadH + RowCount * (RowH + (int)(2 * Scale));
+                return RowCount == 0 ? 0 : heads * HeadH + TodayCount * (RowH + (int)(2 * Scale)) + ComingCount * (ComingH + (int)(2 * Scale));
             }
         }
 
@@ -1013,19 +1014,20 @@ namespace Krabbz.Blynclight
                     DeckFont.Draw(g, "COMING UP", bold, new Rectangle(0, y, Width, HeadH), p.Muted, TextFormatFlags.NoPadding);
                     y += HeadH;
                 }
-                var row = new Rectangle(0, y, Width - 1, RowH);
+                int rowH = IsToday(m) ? RowH : ComingH;
+                var row = new Rectangle(0, y, Width - 1, rowH);
                 if (Keypad) DeckPanel.Draw(g, row, p, Scale * 0.6f);
                 else Theme.FillRounded(g, row, 8, p.Tile, p.Border);
                 int x = (int)(8 * Scale), timeW = (int)(78 * Scale);
-                DeckFont.Draw(g, DeckAgenda.DayWord(m.StartUtc.ToLocalTime(), DateTime.Today, true) + m.StartUtc.ToLocalTime().ToShortTimeString(), bold, new Rectangle(x, y, timeW, RowH), p.Accent, One);
+                DeckFont.Draw(g, DeckAgenda.DayWord(m.StartUtc.ToLocalTime(), DateTime.Today, true) + m.StartUtc.ToLocalTime().ToShortTimeString(), bold, new Rectangle(x, y, timeW, rowH), p.Accent, One);
                 int right = row.Right - (int)(6 * Scale);
                 if (!string.IsNullOrEmpty(m.JoinUrl))
                 {
                     string app = DeckAgendaStyle.AppOf(m);
                     Color back, fore;
                     DeckAgendaStyle.JoinColors(app, p.Accent, p.Tile, out back, out fore);
-                    int w = (int)(52 * Scale), h = RowH - (int)(6 * Scale);
-                    var jr = new Rectangle(right - w, y + (RowH - h) / 2, w, h);
+                    int w = (int)(52 * Scale), h = rowH - (int)(6 * Scale);
+                    var jr = new Rectangle(right - w, y + (rowH - h) / 2, w, h);
                     Theme.FillRounded(g, jr, h / 2, back, back);
                     DeckFont.Draw(g, "Join", bold, jr, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                     joins.Add(new KeyValuePair<Rectangle, CalendarMeeting>(jr, m));
@@ -1036,13 +1038,13 @@ namespace Krabbz.Blynclight
                 {
                     string count = DeckAgenda.Countdown(m.StartUtc, m.EndUtc, now);
                     int cw = (int)(64 * Scale);
-                    DeckFont.Draw(g, count, small, new Rectangle(right - cw, y, cw, RowH), p.Muted, One | TextFormatFlags.Right);
+                    DeckFont.Draw(g, count, small, new Rectangle(right - cw, y, cw, rowH), p.Muted, One | TextFormatFlags.Right);
                     right -= cw + (int)(4 * Scale);
                 }
                 // The title keeps one readable size and is cut with "..." (never shrunk).
-                var titleBox = new Rectangle(x + timeW + 4, y, Math.Max(10, right - x - timeW - 4), RowH);
+                var titleBox = new Rectangle(x + timeW + 4, y, Math.Max(10, right - x - timeW - 4), rowH);
                 TextRenderer.DrawText(g, m.Subject, small, titleBox, p.Text, One);
-                y += RowH + (int)(2 * Scale);
+                y += rowH + (int)(2 * Scale);
             }
         }
 
@@ -1381,7 +1383,17 @@ namespace Krabbz.Blynclight
             card.Data = view;
             var rest = new List<CalendarMeeting>();
             if (AppSettings.DeckCalendar && view.Status == DeckAgendaData.Ok)
-                for (int i = 1; i < todo.Count && rest.Count < AppSettings.DeckLaterCount; i++) rest.Add(todo[i]);
+            {
+                // Today's rows go up to the Later today setting; other days are "Coming up": just the next two (more only
+                // if the person raised the setting above its usual 3).
+                int todayLeft = AppSettings.DeckLaterCount, comingLeft = DeckAgenda.ComingUpMax(AppSettings.DeckLaterCount);
+                for (int i = 1; i < todo.Count; i++)
+                {
+                    bool isToday = todo[i].StartUtc.ToLocalTime().Date == DateTime.Today;
+                    if (isToday && todayLeft > 0) { rest.Add(todo[i]); todayLeft--; }
+                    else if (!isToday && comingLeft > 0) { rest.Add(todo[i]); comingLeft--; }
+                }
+            }
             bool anyToday = false;
             foreach (var m in todo) if (m.StartUtc.ToLocalTime().Date == DateTime.Today) anyToday = true;
             bool laterOn = AppSettings.DeckCalendar && view.Status == DeckAgendaData.Ok && AppSettings.DeckLaterCount > 0 && !AppSettings.DeckCollapsed;
