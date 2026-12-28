@@ -228,6 +228,21 @@ namespace Krabbz.Blynclight
             Add(columnsPicker);
             y += 30 + RowGap;
 
+            var styleLabel = new Label { Text = "Style", AutoSize = true, Location = new Point(24, y + 4) };
+            Add(styleLabel);
+            Info(styleLabel, "Standard is the flat tiles. Keypad is square raised keys on a near-black body, like a hardware key pad. The color theme works with either. Right-click the deck to switch quickly.");
+            var stylePicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(350, y, 130, 30) };
+            stylePicker.Items.AddRange(DeckStyle.Names);
+            stylePicker.SelectedIndex = Math.Max(0, Array.IndexOf(DeckStyle.Names, AppSettings.DeckLook));
+            stylePicker.SelectedIndexChanged += delegate
+            {
+                if (stylePicker.SelectedIndex < 0) return;
+                AppSettings.DeckLook = DeckStyle.Names[stylePicker.SelectedIndex];
+                tray.ApplySettings();
+            };
+            Add(stylePicker);
+            y += 30 + RowGap;
+
             var opacityLabel = new Label { Text = "Opacity", AutoSize = true, Location = new Point(24, y + 4) };
             Add(opacityLabel);
             Info(opacityLabel, "How solid the deck is. Lower it to see what is behind it.");

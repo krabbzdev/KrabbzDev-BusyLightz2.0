@@ -267,6 +267,24 @@ namespace Krabbz.Blynclight
     }
 
     // The order, size and per-button looks of the deck. No Windows calls, so it is unit tested.
+    // The deck's look: the standard flat tiles, or the keypad (square raised keys on a near-black body).
+    static class DeckStyle
+    {
+        public const string Standard = "Standard", Keypad = "Keypad";
+        public static readonly string[] Names = { Standard, Keypad };
+        public static string Valid(string name) { return name == Keypad ? Keypad : Standard; }
+        public static string Other(string name) { return Valid(name) == Keypad ? Standard : Keypad; }
+
+        // The body colour behind the keys: the theme's own, or for the keypad that much closer to black (light themes
+        // just get a little greyer).
+        public static Color Body(Color themeBack, bool keypad)
+        {
+            if (!keypad) return themeBack;
+            bool light = themeBack.GetBrightness() > 0.6f;
+            return light ? DeckLayout.Shade(themeBack, -0.06) : Color.FromArgb(themeBack.R * 35 / 100, themeBack.G * 35 / 100, themeBack.B * 35 / 100);
+        }
+    }
+
     static class DeckLayout
     {
         public const int MinColumns = 3, MaxColumns = 6, DefaultColumns = 4;

@@ -426,6 +426,7 @@ namespace Krabbz.Blynclight
             MuteController.Notice = text => ShowBalloon(text, ToolTipIcon.Warning);
             MeetingDeck.GetPresence = () => presence;
             MeetingDeck.OpenSettings = ShowSettings;
+            MeetingDeck.OpenMain = ShowWindow;
             MeetingDeck.GrantCalendar = GrantCalendarAccess;
             // Installs and updates rewrite the sign-in startup entry; put back the user's choice.
             try { AppSettings.ApplyStartup(); } catch (Exception) { }

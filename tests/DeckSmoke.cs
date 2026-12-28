@@ -144,8 +144,20 @@ static class DeckSmoke
                 deck.ShowSample(sample, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Teams");
                 Pump(400);
                 Save(deck, Path.Combine(outDir, "deck-five-columns.png"));
+                AppSettings.DeckLook = DeckStyle.Keypad;
+                deck.Rebuild();
+                deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
+                Pump(400);
+                Save(deck, Path.Combine(outDir, "deck-keypad-five.png"));
                 AppSettings.DeckCustomButtons = new List<CustomButton>();
                 AppSettings.DeckColumns = 4;
+                deck.Rebuild();
+                deck.ShowSample(sample, new MeetingState { Muted = false, CameraOn = false, HandUp = false, Sharing = true }, "Zoom");
+                Pump(400);
+                Save(deck, Path.Combine(outDir, "deck-keypad.png"));
+                AppSettings.DeckLook = DeckStyle.Standard;
+                AppSettings.DeckColumns = 4;
+
                 AppSettings.DeckOrderSaved = "";
                 deck.Rebuild();
                 deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = true, Sharing = false }, "Teams");

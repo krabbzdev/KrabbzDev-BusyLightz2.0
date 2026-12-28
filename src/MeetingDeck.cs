@@ -347,6 +347,23 @@ namespace Krabbz.Blynclight
         }
     }
 
+    // The keypad look's panels (Up Next and Later today rows): a darker inset with a soft shine, matching the keys.
+    static class DeckPanel
+    {
+        public static void Draw(Graphics g, Rectangle r, DeckPalette p, float scale)
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            int radius = Math.Max(6, (int)(14 * scale));
+            Color top = DeckLayout.Shade(p.Tile, 0.06), bottom = DeckLayout.Shade(p.Tile, -0.12);
+            using (var path = Theme.Rounded(r, radius))
+            {
+                using (var shine = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(r.X, r.Y - 1, r.Width, r.Height + 2), top, bottom, 90f))
+                    g.FillPath(shine, path);
+                using (var rim = new Pen(Color.FromArgb(150, 0, 0, 0), 1.5f)) g.DrawPath(rim, path);
+            }
+        }
+    }
+
     class DeckTile : PaintedControl
     {
         public string Icon, Label;
@@ -357,6 +374,8 @@ namespace Krabbz.Blynclight
         public bool Dimmed;        // "off" state in the muted text colour
         public bool Armed;         // Leave, waiting for its second click
         public Action<MouseEventArgs> RightClicked;
+        public bool Keypad;             // the keypad look: raised square keys
+        bool down;                      // the mouse is pressing it
         public Action<Point> Dropped;   // the tile was dragged and let go at this screen point
         bool pressed, dragging, suppressClick;
         Point downAt;
@@ -366,13 +385,15 @@ namespace Krabbz.Blynclight
         bool hover;
         Font iconFont, labelFont;
         float fontsFor;
+        bool fontsKeypad;
 
         void MakeFonts()
         {
-            if (iconFont != null && fontsFor == Scale * DeckFont.Boost) return;
+            if (iconFont != null && fontsFor == Scale * DeckFont.Boost && fontsKeypad == Keypad) return;
+            fontsKeypad = Keypad;
             if (iconFont != null) { iconFont.Dispose(); labelFont.Dispose(); }
             iconFont = DeckFont.Make("Segoe UI Emoji", 20f * IconScale * Scale);
-            labelFont = DeckFont.Make("Segoe UI", 9f * Scale, FontStyle.Bold);
+            labelFont = DeckFont.Make("Segoe UI", (Keypad ? 8f : 9f) * Scale, FontStyle.Bold);
             fontsFor = Scale * DeckFont.Boost;
         }
 
@@ -400,8 +421,9 @@ namespace Krabbz.Blynclight
                 if (Dimmed && !Fill.HasValue) text = Color.FromArgb(text.A, (text.R + normal.R) / 2, (text.G + normal.G) / 2, (text.B + normal.B) / 2);
             }
             else text = Dimmed ? p.Muted : p.Text;
-            Theme.FillRounded(g, r, 10, fill, hover ? p.Accent : (Base.HasValue ? fill : p.Border));
-            int iconH = (int)(Height * 0.55);
+            if (Keypad) DrawKey(g, fill);
+            else Theme.FillRounded(g, r, 10, fill, hover ? p.Accent : (Base.HasValue ? fill : p.Border));
+            int iconH = (int)(Height * (Keypad ? 0.62 : 0.55));
             if (Picture != null && !Armed)
             {
                 int side = Math.Max(8, (int)((iconH - (int)(4 * Scale)) * IconScale));
@@ -418,9 +440,33 @@ namespace Krabbz.Blynclight
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
+        // A raised key: a lit edge when a state colours it, a soft top-to-bottom shine, a dark rim, and it sinks a pixel when pressed.
+        void DrawKey(Graphics g, Color fill)
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            int radius = Math.Max(8, (int)(14 * Scale));
+            var all = new Rectangle(0, 0, Width - 1, Height - 1);
+            if (Fill.HasValue && !Armed)
+                using (var glow = Theme.Rounded(all, radius + 2))
+                using (var brush = new SolidBrush(Color.FromArgb(80, fill)))
+                    g.FillPath(brush, glow);
+            var body = new Rectangle(3, 3 + (down ? 1 : 0), Width - 7, Height - 7);
+            Color top = DeckLayout.Shade(fill, down ? 0.0 : (hover ? 0.2 : 0.13)), bottom = DeckLayout.Shade(fill, down ? -0.2 : -0.14);
+            using (var path = Theme.Rounded(body, radius))
+            {
+                using (var shine = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(body.X, body.Y - 1, body.Width, body.Height + 2), top, bottom, 90f))
+                    g.FillPath(shine, path);
+                using (var rim = new Pen(Color.FromArgb(170, 0, 0, 0), 1.5f)) g.DrawPath(rim, path);
+            }
+            var inner = new Rectangle(body.X + 1, body.Y + 1, body.Width - 2, body.Height - 2);
+            using (var path = Theme.Rounded(inner, Math.Max(6, radius - 1)))
+            using (var edge = new Pen(Color.FromArgb(down ? 20 : 55, 255, 255, 255), 1f)) g.DrawPath(edge, path);
+        }
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
             suppressClick = false;
+            if (e.Button == MouseButtons.Left) { down = true; Invalidate(); }
             if (e.Button == MouseButtons.Left) { pressed = true; downAt = e.Location; }
             base.OnMouseDown(e);
         }
@@ -437,6 +483,7 @@ namespace Krabbz.Blynclight
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
+            if (down) { down = false; Invalidate(); }
             if (e.Button == MouseButtons.Right && RightClicked != null) RightClicked(e);
             if (dragging)
             {
@@ -497,6 +544,7 @@ namespace Krabbz.Blynclight
         public DeckPalette Palette;
         public float Scale = 1f;
         public DeckAgendaData Data = new DeckAgendaData();
+        public bool Keypad;
         public Action<CalendarMeeting> JoinClicked;
         public Action FixClicked;
         Rectangle actionRect = Rectangle.Empty;
@@ -548,15 +596,19 @@ namespace Krabbz.Blynclight
             var g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             var p = Palette;
-            Theme.FillRounded(g, new Rectangle(0, 0, Width - 1, Height - 1), 10, p.Tile, p.Border);
+            if (Keypad) DeckPanel.Draw(g, new Rectangle(0, 0, Width - 1, Height - 1), p, Scale);
+            else Theme.FillRounded(g, new Rectangle(0, 0, Width - 1, Height - 1), 10, p.Tile, p.Border);
             var area = Inner;
             const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
             actionRect = Rectangle.Empty;
             var now = DateTime.UtcNow;
             var next = Next;
             string headText = next != null && next.StartUtc <= now ? "NOW" : "UP NEXT";
-            DeckFont.Draw(g, headText, head, new Rectangle(area.X, area.Y, area.Width, (int)(16 * Scale)), p.Accent, TextFormatFlags.NoPadding);
-            int y = area.Y + (int)(20 * Scale);
+            // With little to show (no more meetings), the text sits in the middle of the card instead of leaving the bottom blank.
+            bool sparse = Data.Status == DeckAgendaData.Ok && next == null;
+            int top = area.Y + (sparse ? Math.Max(0, (area.Height - (int)(64 * Scale)) / 2) : 0);
+            DeckFont.Draw(g, headText, head, new Rectangle(area.X, top, area.Width, (int)(16 * Scale)), p.Accent, TextFormatFlags.NoPadding);
+            int y = top + (int)(20 * Scale);
             Action<string, Font, Color, int> line = delegate(string text, Font font, Color color, int maxH)
             {
                 var r = new Rectangle(area.X, y, area.Width, maxH);
@@ -632,6 +684,7 @@ namespace Krabbz.Blynclight
     {
         public DeckPalette Palette;
         public float Scale = 1f;
+        public bool Keypad;
         public List<CalendarMeeting> Rows = new List<CalendarMeeting>();
         public Action<CalendarMeeting> JoinClicked;
         readonly List<KeyValuePair<Rectangle, CalendarMeeting>> joins = new List<KeyValuePair<Rectangle, CalendarMeeting>>();
@@ -678,7 +731,8 @@ namespace Krabbz.Blynclight
             foreach (var m in Rows)
             {
                 var row = new Rectangle(0, y, Width - 1, RowH);
-                Theme.FillRounded(g, row, 8, p.Tile, p.Border);
+                if (Keypad) DeckPanel.Draw(g, row, p, Scale * 0.6f);
+                else Theme.FillRounded(g, row, 8, p.Tile, p.Border);
                 int x = (int)(8 * Scale), timeW = (int)(72 * Scale);
                 DeckFont.Draw(g, m.StartUtc.ToLocalTime().ToShortTimeString(), bold, new Rectangle(x, y, timeW, RowH), p.Accent, One);
                 int right = row.Right - (int)(6 * Scale);
@@ -734,7 +788,7 @@ namespace Krabbz.Blynclight
         {
             SetStyle(ControlStyles.SupportsTransparentBackColor, true);
             Cursor = Cursors.SizeNWSE;
-            Size = new Size(16, 16);
+            Size = new Size(12, 12);
             BackColor = Color.Transparent;
         }
 
@@ -742,7 +796,7 @@ namespace Krabbz.Blynclight
         {
             using (var pen = new Pen(Line, 1.5f))
                 for (int i = 1; i <= 3; i++)
-                    e.Graphics.DrawLine(pen, Width - 2, Height - 2 - i * 4, Width - 2 - i * 4, Height - 2);
+                    e.Graphics.DrawLine(pen, Width - 1, Height - 1 - i * 3, Width - 1 - i * 3, Height - 1);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -766,7 +820,9 @@ namespace Krabbz.Blynclight
 
     class MeetingDeckForm : Form
     {
-        const int Gap = 8, Pad = 10, HeaderH = 30, StatusH = 22;
+        const int Pad = 10, HeaderH = 30, StatusH = 18;   // the footer line (what this window is); messages show in the title bar
+        int Gap = 8;
+        bool keypad;
         int Columns = DeckLayout.DefaultColumns;   // buttons per row, from the setting
         int TileW = 120, TileH = 102;   // set from the deck size in Rebuild
         const int WsExNoActivate = 0x08000000, WsExToolWindow = 0x00000080, WsExTopmost = 0x00000008;
@@ -937,7 +993,9 @@ namespace Krabbz.Blynclight
         {
             Disarm();
             palette = Resolve(AppSettings.DeckTheme);
-            BackColor = palette.Back;
+            keypad = AppSettings.DeckLook == DeckStyle.Keypad;
+            Gap = keypad ? 10 : 8;
+            BackColor = DeckStyle.Body(palette.Back, keypad);
             close.ForeColor = palette.Muted;
             grip.Line = palette.Muted;
             mini.ForeColor = palette.Muted;
@@ -948,7 +1006,7 @@ namespace Krabbz.Blynclight
             Columns = AppSettings.DeckColumns;
             float scale = AppSettings.DeckSize / 100f;
             TileW = (int)(96 * scale);
-            TileH = (int)(82 * scale);
+            TileH = keypad ? TileW : (int)(82 * scale);   // keypad keys are square
             Opacity = AppSettings.DeckOpacity / 100.0;
             bool colorful = AppSettings.DeckColorful;
 
@@ -957,12 +1015,13 @@ namespace Krabbz.Blynclight
             int cardW = AppSettings.DeckCalendar ? (int)(196 * scale) : 0;
             int totalW = Pad * 2 + gridW + (cardW > 0 ? Gap * 2 + cardW : 0);
             gridBottom = HeaderH + rows * TileH + (rows - 1) * Gap;
-            ClientSize = new Size(totalW, gridBottom + StatusH + Pad);
+            ClientSize = new Size(totalW, gridBottom + StatusH + 8);
             close.Bounds = new Rectangle(ClientSize.Width - 34, 2, 28, 26);
             mini.Bounds = new Rectangle(ClientSize.Width - 62, 2, 28, 26);
             gear.Bounds = new Rectangle(ClientSize.Width - 90, 2, 28, 26);
             gear.ForeColor = palette.Muted;
             card.Palette = later.Palette = palette;
+            card.Keypad = later.Keypad = keypad;
             card.Scale = later.Scale = scale;
             card.Visible = cardW > 0 && !AppSettings.DeckCollapsed;
             foreach (var t in tiles) t.Visible = !AppSettings.DeckCollapsed;
@@ -979,6 +1038,7 @@ namespace Krabbz.Blynclight
                     Label = items[i].Label,
                     Palette = palette,
                     Scale = scale,
+                    Keypad = keypad,
                     Base = TileColor(items[i], colorful),
                     Cursor = Cursors.Hand,
                     Bounds = new Rectangle(Pad + (i % Columns) * (TileW + Gap), HeaderH + (i / Columns) * (TileH + Gap), TileW, TileH),
@@ -1027,7 +1087,7 @@ namespace Krabbz.Blynclight
             later.Visible = wanted > 0;
             later.Bounds = new Rectangle(later.Left, gridBottom + Gap, later.Width, wanted);
             int bottom = wanted > 0 ? gridBottom + Gap + wanted : gridBottom;
-            int height = AppSettings.DeckCollapsed ? HeaderH + 4 : bottom + StatusH + Pad;
+            int height = AppSettings.DeckCollapsed ? HeaderH + 4 : bottom + StatusH + 8;
             if (ClientSize.Height != height) ClientSize = new Size(ClientSize.Width, height);
             card.Invalidate();
             later.Invalidate();
@@ -1370,10 +1430,45 @@ namespace Krabbz.Blynclight
             using (var pen = new Pen(flashing ? Theme.Teams : palette.Border, flashing ? 4 : 1))
                 g.DrawRectangle(pen, flashing ? 2 : 0, flashing ? 2 : 0, Width - (flashing ? 5 : 1), Height - (flashing ? 5 : 1));
             DrawHeader(g);
-            string line = AppSettings.DeckCollapsed ? null : note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Meeting Controls)." : null);
-            if (line != null)
-                TextRenderer.DrawText(g, line, Theme.Small, new Rectangle(Pad, Height - StatusH - 4, Width - Pad * 2, StatusH),
-                    note != null ? Theme.Red : palette.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            if (!AppSettings.DeckCollapsed) DrawFooter(g);
+        }
+
+        static Image footerIcon;
+        static bool footerIconTried;
+
+        // The app's own small icon, or null if it can't be read.
+        static Image FooterIcon()
+        {
+            if (footerIconTried) return footerIcon;
+            footerIconTried = true;
+            try
+            {
+                using (var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
+                    if (icon != null) footerIcon = new Bitmap(icon.ToBitmap(), new Size(12, 12));
+            }
+            catch (Exception) { footerIcon = null; }
+            return footerIcon;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            Cursor = !AppSettings.DeckCollapsed && FooterRect.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            base.OnMouseMove(e);
+        }
+
+        Rectangle FooterRect { get { return new Rectangle(Pad, Height - StatusH - 2, Math.Max(10, Width - Pad - 20), StatusH); } }
+
+        // A thin line at the bottom saying what this window is and where it comes from. Click it to open the main window.
+        void DrawFooter(Graphics g)
+        {
+            var r = FooterRect;
+            int x = r.X;
+            var icon = FooterIcon();
+            if (icon != null) { g.DrawImage(icon, x, r.Y + (r.Height - 12) / 2, 12, 12); x += 17; }
+            using (var font = new Font("Segoe UI", 11f, FontStyle.Regular, GraphicsUnit.Pixel))
+                TextRenderer.DrawText(g, Program.AppName + "  \u00B7  Controls your Zoom or Teams meeting", font,
+                    new Rectangle(x, r.Y, Math.Max(10, r.Right - x), r.Height), palette.Muted,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
 
         // Title, date and time, weather, then on the right the meeting badge. What doesn't fit is left out.
@@ -1407,6 +1502,14 @@ namespace Krabbz.Blynclight
             var extras = new List<string>();
             if (AppSettings.DeckClock) extras.Add(DeckHeader.Clock(DateTime.Now, System.Globalization.CultureInfo.CurrentCulture));
             if (AppSettings.DeckWeather && weatherText.Length > 0) extras.Add(weatherText);
+            // A message (or "all hidden") takes the place of the date, time and weather for a few seconds.
+            string line = AppSettings.DeckCollapsed ? null : note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Meeting Controls)." : null);
+            if (line != null)
+            {
+                TextRenderer.DrawText(g, line, Theme.Small, new Rectangle(x, 0, Math.Max(10, limit - x), HeaderH),
+                    note != null ? Theme.Red : palette.Muted, Flags | TextFormatFlags.EndEllipsis);
+                return;
+            }
             foreach (string text in extras)
             {
                 int w = TextRenderer.MeasureText(g, text, Theme.Small, new Size(400, HeaderH), Flags).Width;
@@ -1495,7 +1598,7 @@ namespace Krabbz.Blynclight
         void PlaceGrip()
         {
             grip.Visible = !AppSettings.DeckCollapsed;
-            grip.Location = new Point(ClientSize.Width - grip.Width - 1, ClientSize.Height - grip.Height - 1);
+            grip.Location = new Point(ClientSize.Width - grip.Width - 1, ClientSize.Height - grip.Height - 3);
             grip.BringToFront();
         }
 
@@ -1535,6 +1638,7 @@ namespace Krabbz.Blynclight
             if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Settings...", null, delegate { OpenDeckSettings(); });
             menu.Items.Add("Hotkeys...", null, delegate { OpenDeckSettings(); });
+            menu.Items.Add("Style: switch to " + DeckStyle.Other(AppSettings.DeckLook), null, delegate { AppSettings.DeckLook = DeckStyle.Other(AppSettings.DeckLook); Rebuild(); });
             menu.Items.Add("Reset size (drag the corner to resize)", null, delegate { ResetSize(); });
             menu.Items.Add(AppSettings.DeckCollapsed ? "Expand" : "Minimize", null, delegate { ToggleCollapsed(); });
             menu.Items.Add("Copy meeting info (troubleshooting)", null, delegate { CopyMeetingInfo(); });
@@ -1642,6 +1746,7 @@ namespace Krabbz.Blynclight
         {
             if (e.Button == MouseButtons.Right) ShowDeckMenu(PointToScreen(e.Location));
             else if (e.Button == MouseButtons.Left && e.Y < HeaderH && badgeRect.Contains(e.Location)) Program.Guard("Meeting controls", BadgeClicked);
+            else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && FooterRect.Contains(e.Location)) { if (MeetingDeck.OpenMain != null) MeetingDeck.OpenMain(); }
             else if (e.Button == MouseButtons.Left && e.Y < HeaderH)
             {
                 DeckNative.ReleaseCapture();
@@ -2029,7 +2134,7 @@ namespace Krabbz.Blynclight
         public static MeetingApp Pinned { get { return (MeetingApp)pinned; } set { pinned = (int)value; } }
 
         public static Func<TeamsPresence> GetPresence;
-        public static Action OpenSettings, GrantCalendar;
+        public static Action OpenSettings, GrantCalendar, OpenMain;
 
         public static bool IsOpen { get { return form != null && !form.IsDisposed && form.Visible; } }
 

@@ -147,6 +147,7 @@ namespace Krabbz.Blynclight
         public static string DeckWeatherPlace { get { return GetString("DeckWeatherPlace") ?? DeckHeader.DefaultPlace; } set { SetString("DeckWeatherPlace", value); } }
         public static string DeckWeatherUnit { get { return GetString("DeckWeatherUnit") == "C" ? "C" : "F"; } set { SetString("DeckWeatherUnit", value == "C" ? "C" : "F"); } }
         public static bool DeckCollapsed { get { return Get("DeckCollapsed", false); } set { Set("DeckCollapsed", value); } }
+        public static string DeckLook { get { return DeckStyle.Valid(GetString("DeckLook")); } set { SetString("DeckLook", DeckStyle.Valid(value)); } }
         public static int DeckColumns
         {
             get { return Ranged("DeckColumns", DeckLayout.MinColumns, DeckLayout.MaxColumns, DeckLayout.DefaultColumns); }
