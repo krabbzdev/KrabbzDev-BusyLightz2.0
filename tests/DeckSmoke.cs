@@ -16,7 +16,7 @@ static class DeckSmoke
 
     static void Check(string name, bool ok, string detail = "")
     {
-        Console.WriteLine((ok ? "PASS " : "FAIL ") + name + (detail.Length > 0 ? " (" + detail + ")" : ""));
+        Console.WriteLine((ok ? "PASS " : "FAIL ") + name + (!string.IsNullOrEmpty(detail) ? " (" + detail + ")" : ""));
         if (!ok) failures++;
     }
 
