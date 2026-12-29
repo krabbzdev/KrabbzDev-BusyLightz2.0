@@ -1561,8 +1561,9 @@ namespace Krabbz.Blynclight
                     else if (!isToday && comingLeft > 0) { rest.Add(todo[i]); comingLeft--; }
                 }
             }
+            // "No more meetings today" whenever no row for today follows the one on the card (the card's own meeting may be today).
             bool anyToday = false;
-            foreach (var m in todo) if (m.StartUtc.ToLocalTime().Date == DateTime.Today) anyToday = true;
+            foreach (var m in rest) if (m.StartUtc.ToLocalTime().Date == DateTime.Today) anyToday = true;
             bool laterOn = AppSettings.DeckCalendar && view.Status == DeckAgendaData.Ok && AppSettings.DeckLaterCount > 0 && !AppSettings.DeckCollapsed;
             later.NoneToday = laterOn && !anyToday;
             later.Rows = laterOn ? rest : new List<CalendarMeeting>();
