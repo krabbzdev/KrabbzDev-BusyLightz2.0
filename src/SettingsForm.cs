@@ -100,6 +100,12 @@ namespace Krabbz.Blynclight
                 project.Click += delegate { tray.OpenProjectPage(); };
                 Add(project);
                 y += 48;
+                Add(new Label
+                {
+                    Text = "Icons on the Meeting controls keys in Teams: Microsoft's Fluent UI System Icons and Fluent Emoji, used under the MIT license (the notice is THIRD-PARTY-NOTICES.md in the project).",
+                    AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Theme.Muted, Font = new Font("Segoe UI", 8.5f), Location = new Point(24, y),
+                });
+                y += 44;
             }
             EndPage();
 

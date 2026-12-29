@@ -81,47 +81,6 @@ static class DeckSmoke
         finally { AppSettings.DarkMode = darkBefore; AppSettings.DeckSize = DeckLayout.DefaultSize; }
     }
 
-    // The Chat key's solid bubble, A (white like the other icons) and B (purple), side by side: dark theme, 120%.
-    static void ChatLooks(string outDir)
-    {
-        bool darkBefore = AppSettings.DarkMode;
-        AppSettings.DarkMode = true;
-        AppSettings.DeckSize = 120;
-        var shots = new System.Collections.Generic.List<System.Drawing.Bitmap>();
-        try
-        {
-            foreach (int style in new[] { 1, 2 })
-            {
-                DeckTile.ChatStyle = style;
-                AppSettings.DeckPosition = null;
-                MeetingDeck.ShowNow(null);
-                Pump(800);
-                var deck = MeetingDeck.Current;
-                Check("(chat) the deck opens for style " + style, deck != null && deck.Visible);
-                if (deck == null) return;
-                deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Teams");
-                Pump(500);
-                var one = Path.Combine(outDir, "deck-chat-" + style + ".png");
-                Save(deck, one);
-                using (var f = System.IO.File.OpenRead(one)) shots.Add(new System.Drawing.Bitmap(f));
-                MeetingDeck.CloseDeck();
-                Pump(300);
-            }
-            using (var both = new System.Drawing.Bitmap(shots[0].Width + shots[1].Width + 20, Math.Max(shots[0].Height, shots[1].Height) + 30))
-            using (var g = System.Drawing.Graphics.FromImage(both))
-            using (var font = new System.Drawing.Font("Segoe UI", 12f, System.Drawing.FontStyle.Bold))
-            {
-                g.Clear(System.Drawing.Color.FromArgb(20, 20, 24));
-                g.DrawImage(shots[0], 0, 30);
-                g.DrawImage(shots[1], shots[0].Width + 20, 30);
-                g.DrawString("A: solid bubble, white like the other icons", font, System.Drawing.Brushes.White, 6, 4);
-                g.DrawString("B: solid bubble, Teams purple", font, System.Drawing.Brushes.White, shots[0].Width + 26, 4);
-                both.Save(Path.Combine(outDir, "deck-chat-A-B.png"), System.Drawing.Imaging.ImageFormat.Png);
-            }
-        }
-        finally { DeckTile.ChatStyle = 0; foreach (var b in shots) b.Dispose(); AppSettings.DarkMode = darkBefore; AppSettings.DeckSize = DeckLayout.DefaultSize; }
-    }
-
     static void Details(string outDir)
     {
         bool darkBefore = AppSettings.DarkMode;
@@ -502,7 +461,6 @@ static class DeckSmoke
             }
             Details(outDir);
             Quad(outDir);
-            ChatLooks(outDir);
             Scaled(outDir, 144);
             Corners(outDir);
         }

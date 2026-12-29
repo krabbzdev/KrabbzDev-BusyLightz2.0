@@ -126,6 +126,12 @@ static class DeckModelTests
 
     static void Looks()
     {
+        var t0 = new DateTime(2026, 1, 1, 10, 0, 0);
+        Check("Elapsed 0:05", DeckHeader.Elapsed(t0, t0.AddSeconds(5)) == "0:05");
+        Check("Elapsed 1:23", DeckHeader.Elapsed(t0, t0.AddSeconds(83)) == "1:23");
+        Check("Elapsed 59:59", DeckHeader.Elapsed(t0, t0.AddSeconds(3599)) == "59:59");
+        Check("Elapsed 1:02:03", DeckHeader.Elapsed(t0, t0.AddSeconds(3723)) == "1:02:03");
+        Check("Elapsed never negative", DeckHeader.Elapsed(t0, t0.AddSeconds(-5)) == "0:00");
         Color fill; string label;
         Check("Muted is red", DeckLook.TryGet("mute", new MeetingState { Muted = true }, out fill, out label) && fill == DeckLook.Red && label == "Muted");
         Check("Mic live is green", DeckLook.TryGet("mute", new MeetingState { Muted = false }, out fill, out label) && fill == DeckLook.Green);

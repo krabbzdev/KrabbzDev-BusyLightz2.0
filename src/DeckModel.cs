@@ -503,6 +503,15 @@ namespace Krabbz.Blynclight
     // The deck's title bar: the clock text and the weather (Open-Meteo place lookup and icon rules).
     static class DeckHeader
     {
+        // How long a meeting has been going: "1:23" (minutes and seconds), "1:02:03" after an hour.
+        public static string Elapsed(DateTime since, DateTime now)
+        {
+            var span = now - since;
+            if (span < TimeSpan.Zero) span = TimeSpan.Zero;
+            int hours = (int)span.TotalHours;
+            return hours > 0 ? hours + ":" + span.Minutes.ToString("00") + ":" + span.Seconds.ToString("00") : span.Minutes + ":" + span.Seconds.ToString("00");
+        }
+
         // "Sat, Dec 27 · 2:04 PM"
         public static string Clock(DateTime now, System.Globalization.CultureInfo culture)
         {

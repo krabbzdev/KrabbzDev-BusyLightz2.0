@@ -30,6 +30,7 @@ namespace Krabbz.Blynclight
         public string Id, Icon, Label;
         public KeyCombo Zoom, Teams;     // the app's own shortcut
         public string[] TeamsClick;      // or, in Teams, press these buttons in order (no shortcut exists)
+        public string Glyph;             // for the four reaction keys: their Teams-style picture
         public string TeamsReaction;     // or a reaction: the automation ids of its button, "like-button" (never names: chat text can contain them)
         public bool Confirm;             // needs a second click
         public bool ReturnFocus;         // jump back to the window the user was in afterwards
@@ -62,10 +63,10 @@ namespace Krabbz.Blynclight
         public static bool QuadOn = true;
         public static readonly DeckAction[] Reactions =
         {
-            new DeckAction { Id = "react-like", Icon = "\U0001F44D", Label = "Like", ReturnFocus = true, TeamsReaction = "like-button" },
-            new DeckAction { Id = "react-love", Icon = "\u2764", Label = "Heart", ReturnFocus = true, TeamsReaction = "heart-button|love-button|between:like-button:applause-button" },
-            new DeckAction { Id = "react-applause", Icon = "\U0001F44F", Label = "Applause", ReturnFocus = true, TeamsReaction = "applause-button" },
-            new DeckAction { Id = "react-laugh", Icon = "\U0001F602", Label = "Laugh", ReturnFocus = true, TeamsReaction = "laugh-button" },
+            new DeckAction { Id = "react-like", Glyph = "like", Icon = "\U0001F44D", Label = "Like", ReturnFocus = true, TeamsReaction = "like-button" },
+            new DeckAction { Id = "react-love", Glyph = "heart", Icon = "\u2764", Label = "Heart", ReturnFocus = true, TeamsReaction = "heart-button|love-button|between:like-button:applause-button" },
+            new DeckAction { Id = "react-applause", Glyph = "clap", Icon = "\U0001F44F", Label = "Applause", ReturnFocus = true, TeamsReaction = "applause-button" },
+            new DeckAction { Id = "react-laugh", Glyph = "laugh", Icon = "\U0001F602", Label = "Laugh", ReturnFocus = true, TeamsReaction = "laugh-button" },
         };
 
         public static DeckAction ById(string id)
@@ -440,6 +441,87 @@ namespace Krabbz.Blynclight
     }
 
     // Picture icons for custom buttons: small PNGs kept beside the settings, loaded once and shared.
+    // The Teams-style icons (Microsoft's Fluent UI System Icons and Fluent Emoji, MIT license, see THIRD-PARTY-NOTICES.md), kept as
+    // one sheet of 4 x 4 pictures of 192 pixels, built into the program as the resource teams-icons.png.
+    static class TeamsIcons
+    {
+        static readonly string[] Names = { "chat", "person", "mic", "micoff", "video", "videooff", "share", "share_f", "hand", "hand_f", "leave", "like", "heart", "clap", "laugh" };
+        const int Cell = 192;
+        static Bitmap sheet;
+        static bool tried;
+        static readonly Dictionary<string, Bitmap> cells = new Dictionary<string, Bitmap>();
+
+        // Pictures that keep their own colours; the others are single-colour and take the key's text colour.
+        static bool Coloured(string name) { return name == "leave" || name == "like" || name == "heart" || name == "clap" || name == "laugh"; }
+
+        public static Bitmap Get(string name)
+        {
+            lock (cells)
+            {
+                Bitmap cell;
+                if (cells.TryGetValue(name, out cell)) return cell;
+                int index = Array.IndexOf(Names, name);
+                if (!tried)
+                {
+                    tried = true;
+                    try
+                    {
+                        using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("teams-icons.png"))
+                            if (stream != null) using (var loaded = Image.FromStream(stream)) sheet = new Bitmap(loaded);
+                    }
+                    catch (Exception ex) { Program.LogError("Loading the Teams-style icons", ex); sheet = null; }
+                }
+                if (index >= 0 && sheet != null)
+                    cell = sheet.Clone(new Rectangle((index % 4) * Cell, (index / 4) * Cell, Cell, Cell), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                cells[name] = cell;
+                return cell;
+            }
+        }
+
+        // Draws the picture centred in the box, as large as fits (a little smaller than the box so lines don't touch the edge).
+        public static void Draw(Graphics g, string name, Rectangle box, Color text)
+        {
+            var image = Get(name);
+            if (image == null) return;
+            int side = Math.Max(8, Math.Min(box.Width, box.Height) - 2);
+            var target = new Rectangle(box.X + (box.Width - side) / 2, box.Y + (box.Height - side) / 2, side, side);
+            var old = g.InterpolationMode;
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+            if (Coloured(name)) g.DrawImage(image, target, 0, 0, Cell, Cell, GraphicsUnit.Pixel);
+            else
+                using (var attrs = new System.Drawing.Imaging.ImageAttributes())
+                {
+                    // Keep the picture's shape (its transparency) and colour it with the key's text colour.
+                    var matrix = new System.Drawing.Imaging.ColorMatrix(new[]
+                    {
+                        new float[] { 0, 0, 0, 0, 0 }, new float[] { 0, 0, 0, 0, 0 }, new float[] { 0, 0, 0, 0, 0 },
+                        new float[] { 0, 0, 0, text.A / 255f, 0 }, new float[] { text.R / 255f, text.G / 255f, text.B / 255f, 0, 1 },
+                    });
+                    attrs.SetColorMatrix(matrix);
+                    g.DrawImage(image, target, 0, 0, Cell, Cell, GraphicsUnit.Pixel, attrs);
+                }
+            g.InterpolationMode = old;
+        }
+
+        // Which picture a key shows for the meeting app and state, or null for the key's normal icon (Zoom's own look comes later).
+        public static string For(string actionId, bool zoom, MeetingState st)
+        {
+            if (zoom) return null;
+            switch (actionId)
+            {
+                case "mute": return st != null && st.Muted == true ? "micoff" : "mic";
+                case "cam": return st != null && st.CameraOn == false ? "videooff" : "video";
+                case "hand": return st != null && st.HandUp == true ? "hand_f" : "hand";
+                case "share": return st != null && st.Sharing == true ? "share_f" : "share";
+                case "chat": return "chat";
+                case "people": return "person";
+                case "leave": return "leave";
+            }
+            return null;
+        }
+    }
+
     static class DeckPictures
     {
         static readonly Dictionary<string, Image> cache = new Dictionary<string, Image>();
@@ -570,8 +652,7 @@ namespace Krabbz.Blynclight
         public bool Armed;         // Leave, waiting for its second click
         public Action<MouseEventArgs> RightClicked;
         public bool Keypad;             // the keypad look: raised square keys
-        public bool ChatIcon;           // the Chat key's own drawn speech bubble (instead of the font's outline bubble)
-        public static int ChatStyle;    // 0 the font's bubble, 1 solid bubble in the text colour, 2 solid bubble in purple
+        public string Glyph;            // a Teams-style icon (see TeamsIcons) drawn instead of the emoji, or null
         public DeckAction[] Quad;       // when set, the key is cut into 2 x 2 small keys, one per reaction
         public Action<int> QuadClicked; // a small key was clicked
         public Action<DeckTile, string> QuadTip;   // shows the hovered small key's name (set by the form)
@@ -638,7 +719,7 @@ namespace Krabbz.Blynclight
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                 g.DrawImage(Picture, spot);
             }
-            else if (ChatIcon && ChatStyle > 0 && !Armed) DrawChat(g, new Rectangle(0, top, Width, iconBox), ChatStyle == 2 ? Color.FromArgb(123, 131, 235) : text, fill);
+            else if (Glyph != null && !Armed && TeamsIcons.Get(Glyph) != null) TeamsIcons.Draw(g, Glyph, new Rectangle(0, top, Width, iconBox), text);
             else DeckFont.Draw(g, Armed ? "\u26A0" : DeckIcon.IsPicture(Icon) ? "\u2B50" : Icon, iconFont, new Rectangle(0, top, Width, iconBox), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             string label = Armed ? "Click again" : (StateLabel ?? Label);
@@ -680,47 +761,14 @@ namespace Krabbz.Blynclight
                             g.FillPath(shine, path);
                         using (var rim = new Pen(on ? p.Accent : Color.FromArgb(170, 0, 0, 0), on ? 1.5f : 1.2f)) g.DrawPath(rim, path);
                     }
-                    if (Quad[i].Id == "react-love") DrawHeart(g, body, text);   // drawn, not typed: the font's heart comes out striped
+                    string glyph = Quad[i].Glyph;
+                    if (glyph != null && TeamsIcons.Get(glyph) != null)
+                    {
+                        int side = (int)(Math.Min(body.Width, body.Height) * 0.66f);
+                        TeamsIcons.Draw(g, glyph, new Rectangle(body.X + (body.Width - side) / 2, body.Y + (body.Height - side) / 2, side, side), text);
+                    }
                     else DeckFont.Draw(g, Quad[i].Icon, small, body, text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
-        }
-
-        // A solid round speech bubble with a small tail at the lower left and two short text lines cut out of it. Our own drawing.
-        static void DrawChat(Graphics g, Rectangle box, Color color, Color cut)
-        {
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            float size = Math.Min(box.Width, box.Height) * 0.9f;
-            float cx = box.X + box.Width / 2f, cy = box.Y + box.Height / 2f;
-            float w = size * 0.94f, h = size * 0.78f;
-            var body = new RectangleF(cx - w / 2, cy - h / 2 - size * 0.04f, w, h);
-            using (var brush = new SolidBrush(color))
-            {
-                g.FillEllipse(brush, body);
-                var tail = new[] { new PointF(body.X + w * 0.14f, body.Bottom - h * 0.2f), new PointF(body.X + w * 0.05f, body.Bottom + size * 0.17f), new PointF(body.X + w * 0.38f, body.Bottom - h * 0.02f) };
-                g.FillPolygon(brush, tail);
-            }
-            using (var pen = new Pen(cut, Math.Max(2f, size * 0.075f)) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
-            {
-                float y1 = body.Y + h * 0.40f, y2 = body.Y + h * 0.64f;
-                g.DrawLine(pen, body.X + w * 0.30f, y1, body.Right - w * 0.30f, y1);
-                g.DrawLine(pen, body.X + w * 0.30f, y2, body.X + w * 0.62f, y2);
-            }
-        }
-
-        // A clean heart outline in the key's text colour, the same weight as the other reaction icons.
-        void DrawHeart(Graphics g, Rectangle body, Color color)
-        {
-            float size = Math.Min(body.Width, body.Height) * 0.5f;
-            float cx = body.X + body.Width / 2f, cy = body.Y + body.Height / 2f + size * 0.02f;
-            using (var path = new System.Drawing.Drawing2D.GraphicsPath())
-            using (var pen = new Pen(color, Math.Max(1.6f, 1.7f * Scale)) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round })
-            {
-                var bottom = new PointF(cx, cy + size * 0.5f);
-                path.AddBezier(bottom, new PointF(cx - size * 0.62f, cy + size * 0.12f), new PointF(cx - size * 0.62f, cy - size * 0.5f), new PointF(cx, cy - size * 0.2f));
-                path.AddBezier(new PointF(cx, cy - size * 0.2f), new PointF(cx + size * 0.62f, cy - size * 0.5f), new PointF(cx + size * 0.62f, cy + size * 0.12f), bottom);
-                path.CloseFigure();
-                g.DrawPath(pen, path);
-            }
         }
 
         // A raised key: a lit edge when a state colours it, a soft top-to-bottom shine, a dark rim, and it sinks a pixel when pressed.
@@ -1393,6 +1441,8 @@ namespace Krabbz.Blynclight
         string weatherKey = "";   // the weather settings the text was read for
         int weatherBusy;
         Rectangle badgeRect = Rectangle.Empty;
+        DateTime meetingSince = DateTime.UtcNow;   // when the deck first saw this meeting (the real start isn't known)
+        readonly System.Windows.Forms.Timer secondTimer = new System.Windows.Forms.Timer { Interval = 1000 };
         bool frozen;   // the build's picture test shows made-up data and keeps the real readings out
         int gridBottom;
         List<DeckItem> items = new List<DeckItem>();
@@ -1454,6 +1504,9 @@ namespace Krabbz.Blynclight
             Rebuild();
             CheckMeeting();
             poll.Start();
+            // The meeting timer in the badge: redraw only the header strip once a second, and only during a meeting.
+            secondTimer.Tick += delegate { if (!IsDisposed && Visible && status != "No meeting" && !frozen) Invalidate(new Rectangle(0, 0, Width, HeaderH)); };
+            secondTimer.Start();
             calendarTimer.Start();
             weatherTimer.Start();
             countdownTimer.Start();
@@ -1618,7 +1671,6 @@ namespace Krabbz.Blynclight
                     Scale = scale,
                     Keypad = keypad,
                     Base = TileColor(items[i], colorful),
-                    ChatIcon = items[i].Action != null && items[i].Action.Id == "chat" && items[i].Icon == items[i].Action.Icon,
                     Cursor = Cursors.Hand,
                     Bounds = new Rectangle(Pad + (i % Columns) * (TileW + Gap), HeaderH + (i / Columns) * (TileH + Gap), TileW, TileH),
                 };
@@ -1640,6 +1692,7 @@ namespace Krabbz.Blynclight
         internal void ShowSample(DeckAgendaData data, MeetingState sample, string app)
         {
             frozen = true;
+            meetingSince = DateTime.UtcNow.AddSeconds(-83);   // "1:23" in the pictures
             weatherText = "\u2600 72\u00B0F";
             agenda = data;
             state = sample;
@@ -1936,6 +1989,7 @@ namespace Krabbz.Blynclight
             if (frozen) return;
             appsOpen = open;
             bool changed = text != status;
+            if (changed && text != "No meeting") meetingSince = DateTime.UtcNow;
             status = text;
             if (text == "No meeting") { state = null; lastReadLog = ""; handTracked = null; }
             else
@@ -1968,6 +2022,8 @@ namespace Krabbz.Blynclight
                     if (wantQuad) { tile.QuadClicked = delegate(int n) { Program.Guard("Meeting controls", () => RunReaction(n)); }; tile.QuadTip = ShowQuadTip; }
                     tile.Invalidate();
                 }
+                string glyph = items[i].Action != null && items[i].Icon == items[i].Action.Icon ? TeamsIcons.For(items[i].Action.Id, status.IndexOf("Zoom", StringComparison.OrdinalIgnoreCase) >= 0, state) : null;
+                if (tile.Glyph != glyph) { tile.Glyph = glyph; tile.Invalidate(); }
                 bool stateOn = AppSettings.DeckStateColors && (items[i].Style == null || !items[i].Style.NoState);
                 bool lit = DeckLook.Resolve(items[i].Id, state, items[i].Style, AppSettings.DeckStateColors, out fill, out label);
                 string off = lit || !stateOn ? null : DeckLook.OffLabel(items[i].Id, state);
@@ -2415,8 +2471,9 @@ namespace Krabbz.Blynclight
             int right = gear.Left - DeckDpi.U(8);
             // The badge: which app the buttons are aimed at; click to switch when both are open.
             bool none = status == "No meeting";
-            string badge = none ? "\u25CB No meeting" : "\u25CF " + status + (MeetingDeck.Pinned != MeetingApp.None ? " \u00B7 pinned" : "") + (appsOpen.Count > 1 ? " \u21C4" : "");
-            var badgeSize = DeckText.Measure(g, badge, titleFont, new Size(400, HeaderH), Flags);
+            string badge = none ? "\u25CB No meeting" : "\u25CF " + status + " Meeting Active for " + DeckHeader.Elapsed(meetingSince, DateTime.UtcNow) + (MeetingDeck.Pinned != MeetingApp.None ? " \u00B7 pinned" : "") + (appsOpen.Count > 1 ? " \u21C4" : "");
+            // Measured with every digit as 0 (digits are the same width), so the badge doesn't change size as the seconds tick.
+            var badgeSize = DeckText.Measure(g, System.Text.RegularExpressions.Regex.Replace(badge, "[0-9]", "0"), titleFont, new Size(600, HeaderH), Flags);
             int bw = badgeSize.Width + 14, bh = badgeSize.Height + 6;
             badgeRect = new Rectangle(right - bw, (HeaderH - bh) / 2, bw, bh);
             if (none)
@@ -2828,7 +2885,7 @@ namespace Krabbz.Blynclight
         {
             if (disposing)
             {
-                poll.Dispose();
+                poll.Dispose(); secondTimer.Dispose();
                 armTimer.Dispose();
                 noteTimer.Dispose();
                 flashTimer.Dispose();
