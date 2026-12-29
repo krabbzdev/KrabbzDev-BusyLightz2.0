@@ -58,7 +58,7 @@ namespace Krabbz.Blynclight
         };
 
         // The four reactions the Thumbs Up key splits into during a Teams meeting (Zoom keeps its single key).
-        // The four-key split waits for Charles to approve how it looks; the picture test turns it on.
+        // The four-key split and the Hand key's raised look (from the deck's own presses) wait for Charles to approve how they look; the picture test turns them on.
         public static bool QuadOn = false;
         public static readonly DeckAction[] Reactions =
         {
@@ -1903,7 +1903,7 @@ namespace Krabbz.Blynclight
             }
             // Teams shows no readable hand state, so until a real reading says otherwise the deck goes by its own Hand presses.
             if (read != null && read.HandUp.HasValue) handTracked = null;
-            else if (handTracked.HasValue && state != null) { state.HandUp = handTracked; }
+            else if (DeckAction.QuadOn && handTracked.HasValue && state != null) { state.HandUp = handTracked; }
             if (changed) Invalidate();
             ApplyState();
         }
@@ -2188,7 +2188,7 @@ namespace Krabbz.Blynclight
                         if (problem != null) ShowNote(problem);
                         else
                         {
-                            if (item.Action != null && item.Action.Id == "hand" && state != null) handTracked = !(state.HandUp == true);
+                            if (DeckAction.QuadOn && item.Action != null && item.Action.Id == "hand" && state != null) handTracked = !(state.HandUp == true);
                             CheckMeeting();   // show the new mute/camera state soon
                         }
                     });
