@@ -63,14 +63,14 @@ namespace Krabbz.Blynclight
         public static bool QuadOn = true;
         public static bool ZoomLookOn = true;    // Zoom-style icons: approved 2026-12-29
         public static bool TitleBarOn = true;    // a normal-looking title bar (icon, name, minimize, close) with the date, weather and badge on a slim row below
-        public static bool ZoomQuadOn = false;   // the four reaction keys in Zoom: on once their presses work in Zoom (Thumbs Up keeps its Zoom shortcut until then)
+        public static bool ZoomQuadOn = true;   // the four reaction keys in Zoom, pressed with Zoom's own shortcuts Alt+Shift+4 (clap), 5 (thumbs up), 6 (heart), 7 (joy), as Zoom's reactions menu lists them
         public static bool HiddenOn = true;   // crossed-out Chat / People keys: approved 2026-12-29
         public static readonly DeckAction[] Reactions =
         {
-            new DeckAction { Id = "react-like", Glyph = "like", Icon = "\U0001F44D", Label = "Like", ReturnFocus = true, TeamsReaction = "like-button" },
-            new DeckAction { Id = "react-love", Glyph = "heart", Icon = "\u2764", Label = "Heart", ReturnFocus = true, TeamsReaction = "heart-button|love-button|between:like-button:applause-button" },
-            new DeckAction { Id = "react-applause", Glyph = "clap", Icon = "\U0001F44F", Label = "Applause", ReturnFocus = true, TeamsReaction = "applause-button" },
-            new DeckAction { Id = "react-laugh", Glyph = "laugh", Icon = "\U0001F602", Label = "Laugh", ReturnFocus = true, TeamsReaction = "laugh-button" },
+            new DeckAction { Id = "react-like", Glyph = "like", Icon = "\U0001F44D", Label = "Like", ReturnFocus = true, Zoom = new KeyCombo((byte)'5', Alt, Shift), TeamsReaction = "like-button" },
+            new DeckAction { Id = "react-love", Glyph = "heart", Icon = "\u2764", Label = "Heart", ReturnFocus = true, Zoom = new KeyCombo((byte)'6', Alt, Shift), TeamsReaction = "heart-button|love-button|between:like-button:applause-button" },
+            new DeckAction { Id = "react-applause", Glyph = "clap", Icon = "\U0001F44F", Label = "Applause", ReturnFocus = true, Zoom = new KeyCombo((byte)'4', Alt, Shift), TeamsReaction = "applause-button" },
+            new DeckAction { Id = "react-laugh", Glyph = "laugh", Icon = "\U0001F602", Label = "Laugh", ReturnFocus = true, Zoom = new KeyCombo((byte)'7', Alt, Shift), TeamsReaction = "laugh-button" },
         };
 
         public static DeckAction ById(string id)
