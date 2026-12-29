@@ -1072,7 +1072,7 @@ namespace Krabbz.Blynclight
             fill = Color.Empty; label = null;
             if (st == null) return false;
             if (id == "mute" && st.Muted.HasValue) { fill = st.Muted.Value ? Red : Green; label = st.Muted.Value ? "Muted" : "Mic Live"; return true; }
-            if (id == "cam" && st.CameraOn.HasValue && st.CameraOn.Value) { fill = Green; label = "Cam On"; return true; }
+            if (id == "cam" && st.CameraOn.HasValue) { fill = st.CameraOn.Value ? Green : Red; label = st.CameraOn.Value ? "Cam On" : "Cam Off"; return true; }
             if (id == "hand" && st.HandUp.HasValue && st.HandUp.Value) { fill = Yellow; label = "Hand Up"; return true; }
             if (id == "share" && st.Sharing.HasValue && st.Sharing.Value) { fill = Green; label = "Sharing"; return true; }
             return false;
@@ -1086,8 +1086,8 @@ namespace Krabbz.Blynclight
             if (!stateColors || (style != null && style.NoState)) return false;
             if (!TryGet(id, st, out fill, out label)) return false;
             if (style == null) return true;
-            // Mute is the one button that is lit in both states: red when muted, green when live.
-            bool off = id == "mute" && st != null && st.Muted.HasValue && st.Muted.Value;
+            // Mute and Camera are lit in both states: red when muted / camera off, green when live / on.
+            bool off = st != null && ((id == "mute" && st.Muted.HasValue && st.Muted.Value) || (id == "cam" && st.CameraOn.HasValue && !st.CameraOn.Value));
             string custom = off ? style.OffColor : style.OnColor;
             if (custom != null) fill = ColorTranslator.FromHtml(custom);
             return true;

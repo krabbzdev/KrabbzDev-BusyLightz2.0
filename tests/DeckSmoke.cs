@@ -61,7 +61,6 @@ static class DeckSmoke
         bool darkBefore = AppSettings.DarkMode;
         AppSettings.DarkMode = true;
         AppSettings.DeckSize = 120;
-        DeckAction.QuadOn = true;
         try
         {
             AppSettings.DeckPosition = null;
@@ -70,7 +69,7 @@ static class DeckSmoke
             var deck = MeetingDeck.Current;
             Check("(quad) the deck opens", deck != null && deck.Visible);
             if (deck == null) return;
-            deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
+            deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = false, HandUp = true, Sharing = false }, "Teams");
             Pump(500);
             Save(deck, Path.Combine(outDir, "deck-quad-teams-dark.png"));
             deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Zoom");
@@ -79,7 +78,7 @@ static class DeckSmoke
             MeetingDeck.CloseDeck();
             Pump(300);
         }
-        finally { DeckAction.QuadOn = false; AppSettings.DarkMode = darkBefore; AppSettings.DeckSize = DeckLayout.DefaultSize; }
+        finally { AppSettings.DarkMode = darkBefore; AppSettings.DeckSize = DeckLayout.DefaultSize; }
     }
 
     static void Details(string outDir)

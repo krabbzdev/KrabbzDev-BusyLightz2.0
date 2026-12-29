@@ -130,8 +130,9 @@ static class DeckModelTests
         Check("Muted is red", DeckLook.TryGet("mute", new MeetingState { Muted = true }, out fill, out label) && fill == DeckLook.Red && label == "Muted");
         Check("Mic live is green", DeckLook.TryGet("mute", new MeetingState { Muted = false }, out fill, out label) && fill == DeckLook.Green);
         Check("Camera on is green", DeckLook.TryGet("cam", new MeetingState { CameraOn = true }, out fill, out label) && fill == DeckLook.Green);
-        Check("Camera off keeps the normal look", !DeckLook.TryGet("cam", new MeetingState { CameraOn = false }, out fill, out label));
-        Check("Camera off has a label", DeckLook.OffLabel("cam", new MeetingState { CameraOn = false }) == "Cam Off");
+        Check("Camera off is red", DeckLook.TryGet("cam", new MeetingState { CameraOn = false }, out fill, out label) && fill == DeckLook.Red && label == "Cam Off");
+        Check("Camera unknown keeps the normal look", !DeckLook.TryGet("cam", new MeetingState(), out fill, out label));
+        Check("No meeting keeps the normal look", !DeckLook.TryGet("cam", null, out fill, out label));
         Check("Hand up is yellow", DeckLook.TryGet("hand", new MeetingState { HandUp = true }, out fill, out label) && fill == DeckLook.Yellow);
         Check("Sharing is green", DeckLook.TryGet("share", new MeetingState { Sharing = true }, out fill, out label));
         Check("Unknown state keeps the normal look", !DeckLook.TryGet("mute", new MeetingState(), out fill, out label));

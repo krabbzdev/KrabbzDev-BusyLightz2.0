@@ -58,8 +58,8 @@ namespace Krabbz.Blynclight
         };
 
         // The four reactions the Thumbs Up key splits into during a Teams meeting (Zoom keeps its single key).
-        // The four-key split and the Hand key's raised look (from the deck's own presses) wait for Charles to approve how they look; the picture test turns them on.
-        public static bool QuadOn = false;
+        // The four-key split in Teams and the Hand key's raised look (from the deck's own presses); approved 2026-12-29.
+        public static bool QuadOn = true;
         public static readonly DeckAction[] Reactions =
         {
             new DeckAction { Id = "react-like", Icon = "\U0001F44D", Label = "Like", ReturnFocus = true, TeamsReaction = "like-button|Like|Thumbs up|Thumb up" },
