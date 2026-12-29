@@ -1,0 +1,34 @@
+name: Public address check
+
+# What a copy of the app out in the world sees, with no sign-in and no token: the latest-release API call, the release web
+# page and a full download of the installer with its SHA-256, at the old repository name and at the new one.
+# Run by hand (Actions > Public address check > Run workflow), before and after the repository is renamed.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check both addresses
+        shell: bash
+        run: |
+          set -u
+          fail=0
+          for repo in krabbzdev/KrabbzDev-BusyLightz2.0 krabbzdev/KrabbzDev-LightzCameraMute; do
+            echo "=== $repo"
+            code=$(curl -sS -o latest.json -w '%{http_code}' -H 'User-Agent: public-check' "https://api.github.com/repos/$repo/releases/latest" || echo 000)
+            tag=$(grep -o '"tag_name": *"[^"]*"' latest.json | head -1 || true)
+            echo "latest-release API: HTTP $code $tag"
+            code=$(curl -sS -L -o /dev/null -w '%{http_code}' "https://github.com/$repo/releases/latest" || echo 000)
+            echo "release web page: HTTP $code"
+            for msi in KrabbzDev-BusyLightz2.0.msi Krabbz9999-BusyLightz2.0.msi; do
+              code=$(curl -sS -L -o "dl.msi" -w '%{http_code}' "https://github.com/$repo/releases/latest/download/$msi" || echo 000)
+              size=$(stat -c %s dl.msi 2>/dev/null || echo 0)
+              sum=$(sha256sum dl.msi 2>/dev/null | cut -d' ' -f1)
+              echo "download $msi: HTTP $code, $size bytes, sha256 $sum"
+              rm -f dl.msi
+            done
+          done
