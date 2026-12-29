@@ -1938,19 +1938,7 @@ namespace Krabbz.Blynclight
         readonly System.Windows.Forms.Timer moveSaveTimer = new System.Windows.Forms.Timer { Interval = 600 };
         bool moveSaveHooked;
 
-        // Remembers where the user leaves the deck soon after each move (not only when it closes or is resized).
-        protected override void OnLocationChanged(EventArgs e)
-        {
-            base.OnLocationChanged(e);
-            if (placing || !Visible || IsDisposed || !IsHandleCreated) return;
-            if (!moveSaveHooked)
-            {
-                moveSaveHooked = true;
-                moveSaveTimer.Tick += delegate { moveSaveTimer.Stop(); Program.Guard("Meeting controls", SavePosition); };
-            }
-            moveSaveTimer.Stop();
-            moveSaveTimer.Start();
-        }
+
 
         Point DefaultLocation(Rectangle? near)
         {
@@ -2867,6 +2855,15 @@ namespace Krabbz.Blynclight
         {
             base.OnLocationChanged(e);
             RoundCorners();   // moving between screens can change the scaling
+            // Remembers where the user leaves the deck soon after each move (not only when it closes or is resized).
+            if (placing || !Visible || IsDisposed || !IsHandleCreated) return;
+            if (!moveSaveHooked)
+            {
+                moveSaveHooked = true;
+                moveSaveTimer.Tick += delegate { moveSaveTimer.Stop(); Program.Guard("Meeting controls", SavePosition); };
+            }
+            moveSaveTimer.Stop();
+            moveSaveTimer.Start();
         }
 
         const int WmDpiChanged = 0x02E0;

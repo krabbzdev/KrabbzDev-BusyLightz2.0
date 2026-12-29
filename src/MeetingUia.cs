@@ -166,7 +166,19 @@ namespace Krabbz.Blynclight
                 if (rect.Width < 50 || rect.Height < 50) return;
                 var lines = new List<string>();
                 int total = 0;
-                foreach (var set in FindSets(hwnd, true))
+                var sets = FindSets(hwnd, true);
+                // Buttons in the toolbar row (beside "Audio settings") and in the plain reactions row (beside "More reactions") are
+                // Zoom's own labels, so those names are logged as they are; names anywhere else stay masked (chat text lives there).
+                var rowYs = new List<double>();
+                foreach (var set in sets)
+                    for (int i = 0; i < set.Count && i < 300; i++)
+                        try
+                        {
+                            string n = (set[i].Current.Name ?? "").Trim();
+                            if (n == "More reactions" || n == "Audio settings") rowYs.Add(set[i].Current.BoundingRectangle.Y + set[i].Current.BoundingRectangle.Height / 2);
+                        }
+                        catch (ElementNotAvailableException) { }
+                foreach (var set in sets)
                     for (int i = 0; i < set.Count && i < 300; i++)
                     {
                         total++;
@@ -176,6 +188,18 @@ namespace Krabbz.Blynclight
                             string name = SafeName(c.Name);
                             string id = c.AutomationId ?? "";
                             if (id.Length > 40) id = id.Substring(0, 40);
+                            if (c.ControlType == ControlType.Button || c.ControlType == ControlType.MenuItem)
+                            {
+                                var br = c.BoundingRectangle;
+                                double cy = br.Y + br.Height / 2;
+                                foreach (double ry in rowYs)
+                                    if (Math.Abs(cy - ry) <= 10 && br.Width < 200)
+                                    {
+                                        string raw = (c.Name ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+                                        name = raw.Length > 40 ? raw.Substring(0, 40) : raw;
+                                        break;
+                                    }
+                            }
                             // keep the log small: elements with a toolbar-word name, or an id, or a short class that looks like a control
                             if (name.StartsWith("<") && id.Length == 0 && c.ControlType != ControlType.Button) continue;
                             string cls = c.ClassName ?? "";
