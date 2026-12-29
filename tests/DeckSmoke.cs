@@ -70,7 +70,7 @@ static class DeckSmoke
             var deck = MeetingDeck.Current;
             Check("(quad) the deck opens", deck != null && deck.Visible);
             if (deck == null) return;
-            deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Teams");
+            deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = true, HandUp = true, Sharing = false }, "Teams");
             Pump(500);
             Save(deck, Path.Combine(outDir, "deck-quad-teams-dark.png"));
             deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Zoom");

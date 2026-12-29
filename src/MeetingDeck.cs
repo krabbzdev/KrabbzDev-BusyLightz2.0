@@ -1894,16 +1894,21 @@ namespace Krabbz.Blynclight
             appsOpen = open;
             bool changed = text != status;
             status = text;
-            if (text == "No meeting") { state = null; lastReadLog = ""; }
+            if (text == "No meeting") { state = null; lastReadLog = ""; handTracked = null; }
             else
             {
                 if (read != null) LogReading(text, read);
                 if (read != null && read.Known) state = read.MergedOver(state);
                 else if (read != null && read.Unclear != 0 && state != null) state = read.MergedOver(state);
             }
+            // Teams shows no readable hand state, so until a real reading says otherwise the deck goes by its own Hand presses.
+            if (read != null && read.HandUp.HasValue) handTracked = null;
+            else if (handTracked.HasValue && state != null) { state.HandUp = handTracked; }
             if (changed) Invalidate();
             ApplyState();
         }
+
+        bool? handTracked;   // the hand state from the deck's own Hand presses (null: unknown / a real reading rules)
 
         // Colours the Mute, Camera, Hand and Share tiles from the meeting state.
         void ApplyState()
@@ -2181,7 +2186,11 @@ namespace Krabbz.Blynclight
                     {
                         if (used != IntPtr.Zero) lastMeeting = used;
                         if (problem != null) ShowNote(problem);
-                        else CheckMeeting();   // show the new mute/camera state soon
+                        else
+                        {
+                            if (item.Action != null && item.Action.Id == "hand" && state != null) handTracked = !(state.HandUp == true);
+                            CheckMeeting();   // show the new mute/camera state soon
+                        }
                     });
                 }
                 catch (InvalidOperationException) { }   // the deck was closed meanwhile

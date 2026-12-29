@@ -76,8 +76,28 @@ namespace Krabbz.Blynclight
                 foreach (string word in ToggleWords)
                     if (lower.StartsWith(word)) { on = ToggleOf(found[i]); break; }
                 result.Add(new UiaButton(name, on));
+                if (lower.StartsWith("react")) LogReactProps(found[i]);
             }
             return result;
+        }
+
+        static string lastReactProps = "";
+
+        // For finding out whether Teams' React button looks different while the hand is up: logs, only when it changes, the text
+        // properties UI Automation gives for that one button (no meeting text, no people).
+        static void LogReactProps(AutomationElement e)
+        {
+            try
+            {
+                var c = e.Current;
+                string line = "name '" + c.Name + "', help '" + c.HelpText + "', status '" + c.ItemStatus + "', id '" + c.AutomationId + "', class '" + c.ClassName + "', " + PatternsOf(e);
+                object tp;
+                if (e.TryGetCurrentPattern(TogglePattern.Pattern, out tp)) line += ", toggle " + ((TogglePattern)tp).Current.ToggleState;
+                if (line == lastReactProps) return;
+                lastReactProps = line;
+                Program.LogEvent("Teams React button reads: " + line);
+            }
+            catch (Exception) { }
         }
 
         static bool Press(AutomationElement e)
@@ -377,9 +397,9 @@ namespace Krabbz.Blynclight
                 Program.LogEvent("Teams " + label + " menu " + (gone ? "closed" : "still open") + " at " + clock.ElapsedMilliseconds + " ms");
                 if (!gone)
                 {
-                    bool clicked = MouseClick(button);
-                    Program.LogEvent("Teams " + label + " real click " + (clicked ? "sent" : "not possible") + " at " + clock.ElapsedMilliseconds + " ms");
-                    if (clicked) gone = WaitGone(hwnd, reaction, 1000);
+                    bool clickSent = MouseClick(button);
+                    Program.LogEvent("Teams " + label + " real click " + (clickSent ? "sent" : "not possible") + " at " + clock.ElapsedMilliseconds + " ms");
+                    if (clickSent) gone = WaitGone(hwnd, reaction, 1000);
                     if (!gone) { menuOpen = true; Program.LogEvent("Teams " + label + " menu still open at " + clock.ElapsedMilliseconds + " ms, the deck will close it"); }
                 }
                 return null;
