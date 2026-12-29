@@ -1964,6 +1964,7 @@ namespace Krabbz.Blynclight
                     if (meeting != null)
                     {
                         text = app.ToString();
+                        teamsRead = app == MeetingApp.Teams;
                         read = ReadState(meeting.Handle);
                         // The Mute tile counts both mutes (the meeting's and the Windows mic), and a just-pressed state first.
                         if (read != null && MeetingControlsOn())
@@ -1978,9 +1979,16 @@ namespace Krabbz.Blynclight
 
         static bool MeetingControlsOn() { return AppSettings.MeetingControls != MeetingControlsMode.Off; }
 
+        bool teamsRead;   // set while a Teams window is being read (Teams has the call clock the timer follows)
+
         MeetingState ReadState(IntPtr hwnd)
         {
-            try { return MeetingState.Parse(MeetingUia.Buttons(hwnd)); }
+            try
+            {
+                var read = MeetingState.Parse(MeetingUia.Buttons(hwnd));
+                if (teamsRead) read.ClockSeconds = MeetingUia.CallClock(hwnd);
+                return read;
+            }
             catch (Exception ex)
             {
                 // Colours are optional: if the window can't be read the tiles just keep their normal look.
@@ -2011,6 +2019,12 @@ namespace Krabbz.Blynclight
             appsOpen = open;
             bool changed = text != status;
             if (changed && text != "No meeting") meetingSince = DateTime.UtcNow;
+            // Teams' own call clock wins over our count from detection; checked now and then it also corrects drift and a rejoin.
+            if (read != null && read.ClockSeconds.HasValue)
+            {
+                var start = DateTime.UtcNow.AddSeconds(-read.ClockSeconds.Value);
+                if (Math.Abs((start - meetingSince).TotalSeconds) > 3) meetingSince = start;
+            }
             status = text;
             if (text == "No meeting") { state = null; lastReadLog = ""; handTracked = null; }
             else

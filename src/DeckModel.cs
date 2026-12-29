@@ -683,6 +683,8 @@ namespace Krabbz.Blynclight
     {
         public string Name;
         public bool? On;
+        public string Panel;      // "chat" or "people" for Teams' own Chat / People toolbar buttons
+        public bool? Expanded;    // for those: the panel is open (Expanded) or hidden (Collapsed); null when not known
         public UiaButton(string name, bool? on) { Name = name; On = on; }
     }
 
@@ -692,6 +694,7 @@ namespace Krabbz.Blynclight
     class MeetingState
     {
         public bool? Muted, CameraOn, HandUp, Sharing;
+        public int? ClockSeconds;   // Teams' own call clock, when it could be read just now
         public bool? ChatOpen, PeopleOpen;   // the Chat / People panel is showing (null: not known, the key keeps its normal look)
         // Which of the four the buttons contradicted each other on (1 mute, 2 camera, 4 hand, 8 share). Those show the
         // neutral tile, and an older value is not held over them.
@@ -720,6 +723,8 @@ namespace Krabbz.Blynclight
             merged.CameraOn = Pick(CameraOn, older.CameraOn, cameraAt, older.cameraAt, 2, now, out merged.cameraAt);
             merged.HandUp = Pick(HandUp, older.HandUp, handAt, older.handAt, 4, now, out merged.handAt);
             merged.Sharing = Pick(Sharing, older.Sharing, shareAt, older.shareAt, 8, now, out merged.shareAt);
+            merged.ChatOpen = ChatOpen ?? older.ChatOpen;       // the toolbar is hidden while a menu is open: keep the last reading
+            merged.PeopleOpen = PeopleOpen ?? older.PeopleOpen;
             return merged;
         }
 
@@ -779,6 +784,8 @@ namespace Krabbz.Blynclight
             foreach (var b in buttons)
             {
                 if (b == null || string.IsNullOrEmpty(b.Name)) continue;
+                if (b.Panel == "chat") { state.ChatOpen = b.Expanded; continue; }
+                if (b.Panel == "people") { state.PeopleOpen = b.Expanded; continue; }
                 string head, rest;
                 Split(b.Name.ToLowerInvariant(), out head, out rest);
                 if (AudioHead.IsMatch(head))

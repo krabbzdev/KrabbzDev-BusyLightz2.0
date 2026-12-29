@@ -95,11 +95,83 @@ namespace Krabbz.Blynclight
                 string lower = name.ToLowerInvariant();
                 foreach (string word in ToggleWords)
                     if (lower.StartsWith(word)) { on = ToggleOf(found[i]); break; }
-                result.Add(new UiaButton(name, on));
+                var one = new UiaButton(name, on);
+                ReadPanel(found[i], one);
+                result.Add(one);
                 if (lower.StartsWith("react")) LogReactProps(found[i]);
                 else if (lower.StartsWith("chat") || lower.StartsWith("people") || lower.StartsWith("participants") || lower.StartsWith("roster")) LogPanelProps(found[i]);
             }
             return result;
+        }
+
+        // Teams' Chat and People toolbar buttons (by automation id) say through ExpandCollapse whether their panel is open.
+        static void ReadPanel(AutomationElement e, UiaButton into)
+        {
+            try
+            {
+                string id = e.Current.AutomationId ?? "";
+                string panel = id == "chat-button" ? "chat" : id == "roster-button" ? "people" : null;
+                if (panel == null) return;
+                into.Panel = panel;
+                object p;
+                if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p))
+                {
+                    var state = ((ExpandCollapsePattern)p).Current.ExpandCollapseState;
+                    if (state == ExpandCollapseState.Expanded) into.Expanded = true;
+                    else if (state == ExpandCollapseState.Collapsed) into.Expanded = false;
+                }
+            }
+            catch (Exception) { }
+        }
+
+        static DateTime nextClockTry = DateTime.MinValue;
+        static bool clockFound;
+        static string lastClockLog = "";
+
+        // Teams' own call clock ("01:53:56" at the left of the meeting toolbar), in seconds, or null. Only Text elements whose whole text is a
+        // time, in the top-left part of the meeting window, count (chat and captions can contain times too). Tried every 10 s until found,
+        // then every 60 s to catch drift or a rejoin. Logs what it saw by type, id and position only, never other text.
+        public static int? CallClock(IntPtr hwnd)
+        {
+            if (DateTime.UtcNow < nextClockTry) return null;
+            nextClockTry = DateTime.UtcNow.AddSeconds(clockFound ? 60 : 10);
+            try
+            {
+                var window = AutomationElement.FromHandle(hwnd);
+                var rect = window.Current.BoundingRectangle;
+                if (rect.Width < 50 || rect.Height < 50) return null;
+                var texts = window.FindAll(TreeScope.Descendants, new OrCondition(
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Custom)));
+                var seen = new List<string>();
+                int? found = null;
+                for (int i = 0; i < texts.Count && i < 3000; i++)
+                {
+                    try
+                    {
+                        var c = texts[i].Current;
+                        string name = (c.Name ?? "").Trim();
+                        var m = System.Text.RegularExpressions.Regex.Match(name, @"^(\d{1,2}):(\d{2})(?::(\d{2}))?$");
+                        if (!m.Success) continue;
+                        var r = c.BoundingRectangle;
+                        double px = (r.X + r.Width / 2 - rect.X) / rect.Width, py = (r.Y + r.Height / 2 - rect.Y) / rect.Height;
+                        bool inToolbar = px >= 0 && px < 0.4 && py >= 0 && py < 0.22;
+                        string id = c.AutomationId ?? "";
+                        seen.Add(c.ControlType.ProgrammaticName.Replace("ControlType.", "") + " id '" + (id.Length > 30 ? id.Substring(0, 30) : id) + "' at " + (int)(px * 100) + "%," + (int)(py * 100) + "%" + (inToolbar ? " (toolbar)" : ""));
+                        if (inToolbar && found == null)
+                        {
+                            int a = int.Parse(m.Groups[1].Value), b = int.Parse(m.Groups[2].Value);
+                            found = m.Groups[3].Success ? a * 3600 + b * 60 + int.Parse(m.Groups[3].Value) : a * 60 + b;
+                        }
+                    }
+                    catch (ElementNotAvailableException) { }
+                }
+                clockFound = found.HasValue;
+                string line = (found.HasValue ? "found" : "not found") + "; time-like elements: " + (seen.Count == 0 ? "none" : string.Join("; ", seen.ToArray())) + "; looked at " + texts.Count;
+                if (line != lastClockLog) { lastClockLog = line; Program.LogEvent("Teams call clock " + line); }
+                return found;
+            }
+            catch (Exception) { return null; }
         }
 
         static readonly Dictionary<string, string> lastPanelProps = new Dictionary<string, string>();

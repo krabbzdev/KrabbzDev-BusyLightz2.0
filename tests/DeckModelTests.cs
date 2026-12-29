@@ -126,6 +126,14 @@ static class DeckModelTests
 
     static void Looks()
     {
+        var panels = MeetingState.Parse(new List<UiaButton> {
+            new UiaButton("Chat", null) { Panel = "chat", Expanded = false }, new UiaButton("People", null) { Panel = "people", Expanded = true }, new UiaButton("Mute mic", null) });
+        Check("Chat hidden is read from its button", panels.ChatOpen == false);
+        Check("People open is read from its button", panels.PeopleOpen == true);
+        Check("Panels don't disturb the mic reading", panels.Muted == false);
+        var noPanels = MeetingState.Parse(new List<UiaButton> { new UiaButton("Mute mic", null) });
+        Check("No panel buttons: not known", noPanels.ChatOpen == null && noPanels.PeopleOpen == null);
+        Check("A merged state keeps the last panel reading", noPanels.MergedOver(panels).ChatOpen == false);
         var t0 = new DateTime(2026, 1, 1, 10, 0, 0);
         Check("Elapsed 0:05", DeckHeader.Elapsed(t0, t0.AddSeconds(5)) == "0:05");
         Check("Elapsed 1:23", DeckHeader.Elapsed(t0, t0.AddSeconds(83)) == "1:23");
