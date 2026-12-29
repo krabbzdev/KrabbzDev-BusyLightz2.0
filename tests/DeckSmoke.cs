@@ -130,6 +130,24 @@ static class DeckSmoke
             Console.WriteLine(shown == null ? "PASS (scale) the first Quick Click key shows on the real screen" : shown.StartsWith("skip") ? "INFO " + shown : "FAIL (scale) the first Quick Click key shows on the real screen (" + shown + ")");
             if (shown != null && !shown.StartsWith("skip")) failures++;
             Save(deck, Path.Combine(outDir, "deck-scaled-" + dpi + "-dark.png"));
+            // What Charles's office PC showed: real long titles, a next-day Up Next, 160% size on a 150% screen.
+            var office = new DeckAgendaData { Status = DeckAgendaData.Ok };
+            Func<string, double, double, string, CalendarMeeting> real = (subject, startH, endH, url) =>
+                new CalendarMeeting { Id = subject, Subject = subject, StartUtc = now.AddHours(startH), EndUtc = now.AddHours(endH), JoinUrl = url, Response = "accepted", Location = "" };
+            office.Todo.Add(real("EOS: Daily Accounting Huddle (ShowTech + Kristen)", 12, 12.5, "https://teams.microsoft.com/l/meetup-join/a"));
+            office.Todo.Add(real("EOS: ShowTech Morning Huddle and Sync (Teams)", 13.5, 14, "https://teams.microsoft.com/l/meetup-join/b"));
+            office.Todo.Add(real("Charles Love and Sierra Marchildon", 17, 17.5, "https://us02web.zoom.us/j/1"));
+            office.Todo.Add(real("EOS: Daily Accounting Huddle (ShowTech + Kristen)", 36, 36.5, "https://teams.microsoft.com/l/meetup-join/c"));
+            office.Todo.Add(real("EOS: ShowTech Morning Huddle and Sync (Teams)", 37.5, 38, "https://teams.microsoft.com/l/meetup-join/d"));
+            foreach (int pct in new[] { 130, 160 })
+            {
+                AppSettings.DeckSize = pct;
+                deck.Rebuild();
+                deck.ShowSample(office, new MeetingState(), "No meeting");
+                Pump(400);
+                Check("(scale) nothing hangs outside, office data at " + pct + "%", deck.FirstOutsideChild() == null, deck.FirstOutsideChild());
+                Save(deck, Path.Combine(outDir, "deck-scaled-office-" + pct + ".png"));
+            }
             AppSettings.DeckSize = 190;
             deck.Rebuild();
             deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = false, Sharing = false }, "Teams");
