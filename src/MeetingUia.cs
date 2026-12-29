@@ -124,6 +124,57 @@ namespace Krabbz.Blynclight
             catch (Exception) { }
         }
 
+        static DateTime nextSurvey = DateTime.MinValue;
+        static string lastSurvey = "";
+        static int surveyLogs;
+
+        // Logging only, for Zoom: what its meeting toolbar, Reactions menu and panel buttons look like to UI Automation, so the Zoom keys
+        // can be matched by exact ids. Writes, only when it changes (and at most every 4 s): type, automation id, class, state patterns,
+        // position in the window, and the name only when every word is a toolbar word (else its length). Never other text.
+        public static void SurveyZoom(IntPtr hwnd)
+        {
+            if (DateTime.UtcNow < nextSurvey || surveyLogs >= 60) return;   // at most 60 survey lines per run of the app
+            nextSurvey = DateTime.UtcNow.AddSeconds(4);
+            try
+            {
+                var window = AutomationElement.FromHandle(hwnd);
+                var rect = window.Current.BoundingRectangle;
+                if (rect.Width < 50 || rect.Height < 50) return;
+                var lines = new List<string>();
+                int total = 0;
+                foreach (var set in FindSets(hwnd, true))
+                    for (int i = 0; i < set.Count && i < 600; i++)
+                    {
+                        total++;
+                        try
+                        {
+                            var c = set[i].Current;
+                            string name = SafeName(c.Name);
+                            string id = c.AutomationId ?? "";
+                            if (id.Length > 40) id = id.Substring(0, 40);
+                            // keep the log small: elements with a toolbar-word name, or an id, or a short class that looks like a control
+                            if (name.StartsWith("<") && id.Length == 0) continue;
+                            string cls = c.ClassName ?? "";
+                            if (cls.Length > 30) cls = cls.Substring(0, 30);
+                            var r = c.BoundingRectangle;
+                            string where = (int)((r.X + r.Width / 2 - rect.X) * 100 / rect.Width) + "%," + (int)((r.Y + r.Height / 2 - rect.Y) * 100 / rect.Height) + "%";
+                            string line = c.ControlType.ProgrammaticName.Replace("ControlType.", "") + " '" + name + "' id '" + id + "' class '" + cls + "' at " + where + " " + PatternsOf(set[i]);
+                            object p;
+                            if (set[i].TryGetCurrentPattern(TogglePattern.Pattern, out p)) line += " toggle " + ((TogglePattern)p).Current.ToggleState;
+                            if (set[i].TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) line += " expand " + ((ExpandCollapsePattern)p).Current.ExpandCollapseState;
+                            if (set[i].TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) line += " selected " + ((SelectionItemPattern)p).Current.IsSelected;
+                            if (!lines.Contains(line) && lines.Count < 90) lines.Add(line);
+                        }
+                        catch (ElementNotAvailableException) { }
+                    }
+                string all = string.Join(" | ", lines.ToArray());
+                if (all == lastSurvey) return;
+                lastSurvey = all; surveyLogs++;
+                Program.LogEvent("Zoom survey (" + total + " controls, window " + (int)rect.Width + "x" + (int)rect.Height + "): " + all);
+            }
+            catch (Exception) { }
+        }
+
         static DateTime nextClockTry = DateTime.MinValue;
         static bool clockFound;
         static string lastClockLog = "";
@@ -131,7 +182,7 @@ namespace Krabbz.Blynclight
         // Teams' own call clock ("01:53:56" at the left of the meeting toolbar), in seconds, or null. Only Text elements whose whole text is a
         // time, in the top-left part of the meeting window, count (chat and captions can contain times too). Tried every 10 s until found,
         // then every 60 s to catch drift or a rejoin. Logs what it saw by type, id and position only, never other text.
-        public static int? CallClock(IntPtr hwnd)
+        public static int? CallClock(IntPtr hwnd, string app)
         {
             if (DateTime.UtcNow < nextClockTry) return null;
             nextClockTry = DateTime.UtcNow.AddSeconds(clockFound ? 60 : 10);
@@ -168,7 +219,7 @@ namespace Krabbz.Blynclight
                 }
                 clockFound = found.HasValue;
                 string line = (found.HasValue ? "found" : "not found") + "; time-like elements: " + (seen.Count == 0 ? "none" : string.Join("; ", seen.ToArray())) + "; looked at " + texts.Count;
-                if (line != lastClockLog) { lastClockLog = line; Program.LogEvent("Teams call clock " + line); }
+                if (line != lastClockLog) { lastClockLog = line; Program.LogEvent(app + " call clock " + line); }
                 return found;
             }
             catch (Exception) { return null; }
@@ -647,7 +698,10 @@ namespace Krabbz.Blynclight
         // Words a meeting toolbar uses. Only buttons whose names contain one of these are written to the log, so no
         // person's name or meeting text ends up there.
         static readonly string[] ToolbarWords = { "react", "like", "thumb", "chat", "people", "participant", "raise", "hand", "mic", "camera", "video",
-            "share", "leave", "more", "apps", "view", "notes", "whiteboard", "record", "caption", "device", "effects", "layout", "rooms", "heart", "applause", "laugh", "surprise", "sad", "lower", "clap", "emoji" };
+            "share", "leave", "more", "apps", "view", "notes", "whiteboard", "record", "caption", "device", "effects", "layout", "rooms", "heart", "applause", "laugh", "surprise", "sad", "lower", "clap", "emoji",
+            // Zoom's own words
+            "reactions", "unmute", "mute", "start", "stop", "screen", "security", "end", "summary", "companion", "host", "participants", "captions", "closed", "live", "transcript",
+            "breakout", "polls", "q&a", "audio", "settings", "invite", "manage", "meeting", "info", "pause", "resume", "annotate", "chat", "slide", "reaction" };
 
         // When a button can't be found, writes what the window offers (toolbar-style names, their control types and automation
         // IDs) to app.log, so the next try can be fixed from facts.

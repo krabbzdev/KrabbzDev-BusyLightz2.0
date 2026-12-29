@@ -1966,6 +1966,7 @@ namespace Krabbz.Blynclight
                     {
                         text = app.ToString();
                         teamsRead = app == MeetingApp.Teams;
+                        zoomRead = app == MeetingApp.Zoom;
                         read = ReadState(meeting.Handle);
                         // The Mute tile counts both mutes (the meeting's and the Windows mic), and a just-pressed state first.
                         if (read != null && MeetingControlsOn())
@@ -1980,6 +1981,7 @@ namespace Krabbz.Blynclight
 
         static bool MeetingControlsOn() { return AppSettings.MeetingControls != MeetingControlsMode.Off; }
 
+        bool zoomRead;
         bool teamsRead;   // set while a Teams window is being read (Teams has the call clock the timer follows)
 
         MeetingState ReadState(IntPtr hwnd)
@@ -1987,7 +1989,8 @@ namespace Krabbz.Blynclight
             try
             {
                 var read = MeetingState.Parse(MeetingUia.Buttons(hwnd));
-                if (teamsRead) read.ClockSeconds = MeetingUia.CallClock(hwnd);
+                if (teamsRead) read.ClockSeconds = MeetingUia.CallClock(hwnd, "Teams");
+                else if (zoomRead) { MeetingUia.SurveyZoom(hwnd); MeetingUia.CallClock(hwnd, "Zoom"); }   // logging only for now
                 return read;
             }
             catch (Exception ex)
