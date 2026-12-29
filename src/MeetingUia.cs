@@ -87,36 +87,109 @@ namespace Krabbz.Blynclight
                 object pattern;
                 if (e.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) { ((InvokePattern)pattern).Invoke(); return true; }
                 if (e.TryGetCurrentPattern(TogglePattern.Pattern, out pattern)) { ((TogglePattern)pattern).Toggle(); return true; }
+                // A menu button (Teams' React) may offer only "open" rather than "press"; Chromium also offers its default action.
+                if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern))
+                {
+                    var open = (ExpandCollapsePattern)pattern;
+                    if (open.Current.ExpandCollapseState != ExpandCollapseState.Expanded) open.Expand(); else open.Collapse();
+                    return true;
+                }
+                if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern)) { ((SelectionItemPattern)pattern).Select(); return true; }
+                if (PressLegacy(e)) return true;
             }
             catch (ElementNotAvailableException) { }
             catch (InvalidOperationException) { }
+            catch (System.Runtime.InteropServices.COMException) { }
             return false;
         }
 
+        // Chromium's own "default action", where this Windows has it (older .NET versions don't have the pattern class).
+        static bool PressLegacy(AutomationElement e)
+        {
+            try
+            {
+                object pattern;
+                if (e.TryGetCurrentPattern(LegacyIAccessiblePattern.Pattern, out pattern)) { ((LegacyIAccessiblePattern)pattern).DoDefaultAction(); return true; }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        // What we can do with an element, for the log: which UI Automation patterns it offers.
+        static string PatternsOf(AutomationElement e)
+        {
+            var have = new List<string>();
+            try
+            {
+                var all = e.GetSupportedPatterns();
+                foreach (var pattern in all) have.Add(pattern.ProgrammaticName.Replace("Identifiers.Pattern", "").Replace("Pattern", ""));
+            }
+            catch (Exception) { }
+            return string.Join("+", have.ToArray());
+        }
+
         // Presses the button named want, waiting up to waitMs for it to appear (menus take a moment to open).
-        static bool Click(IntPtr hwnd, string want, int waitMs, bool loose)
+        // 0 = pressed, 1 = no such button, 2 = found it but pressing did nothing.
+        static int Click(IntPtr hwnd, string want, int waitMs, bool loose, bool wholeProcess)
         {
             int until = Environment.TickCount + waitMs;
             while (true)
             {
-                var found = FindWide(hwnd);
-                for (int i = 0; i < found.Count; i++)
-                    if (ButtonName.MatchesAny(NameOf(found[i]), want, loose)) return Press(found[i]);
-                if (unchecked(until - Environment.TickCount) <= 0) return false;
+                foreach (var found in FindSets(hwnd, wholeProcess))
+                    for (int i = 0; i < found.Count; i++)
+                    {
+                        string name = NameOf(found[i]);
+                        if (!ButtonName.MatchesAny(name, want, loose) || IsCaptionsFeedback(found[i], name)) continue;
+                        if (Press(found[i])) return 0;
+                        Program.LogEvent("Teams button '" + name + "' found but pressing it did nothing. It offers: " + PatternsOf(found[i]));
+                        return 2;
+                    }
+                if (unchecked(until - Environment.TickCount) <= 0) return 1;
                 Thread.Sleep(150);
             }
         }
 
-        // Presses buttons in order (for example React, then Like). Returns the name that wasn't found, or null.
+        // The live captions panel has its own thumbs up (feedback about the captions): never press that one.
+        static bool IsCaptionsFeedback(AutomationElement e, string name)
+        {
+            string lower = name.ToLowerInvariant();
+            if (lower.Contains("feedback") || lower.Contains("caption")) return true;
+            try { return (e.Current.AutomationId ?? "").StartsWith("captions", StringComparison.OrdinalIgnoreCase); }
+            catch (ElementNotAvailableException) { return false; }
+        }
+
+        // The meeting window's elements and, for a menu that opens as its own window, the program's other top-level windows.
+        static List<AutomationElementCollection> FindSets(IntPtr hwnd, bool wholeProcess)
+        {
+            var sets = new List<AutomationElementCollection> { FindWide(hwnd) };
+            if (!wholeProcess) return sets;
+            try
+            {
+                int pid = AutomationElement.FromHandle(hwnd).Current.ProcessId;
+                var windows = AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, pid));
+                for (int i = 0; i < windows.Count && i < 12; i++)
+                {
+                    if (windows[i].Current.NativeWindowHandle == hwnd.ToInt32()) continue;
+                    sets.Add(windows[i].FindAll(TreeScope.Descendants, WideCondition));
+                }
+            }
+            catch (Exception) { }
+            return sets;
+        }
+
+        // Presses buttons in order (for example React, then Like). Returns what to tell the user when one can't be done, or null.
         public static string ClickPath(IntPtr hwnd, string[] names)
         {
             for (int i = 0; i < names.Length; i++)
             {
-                if (Click(hwnd, names[i], i == 0 ? 0 : 1500, i > 0)) continue;
+                string label = names[i].Split('|')[0];
+                int result = Click(hwnd, names[i], i == 0 ? 0 : 2500, i > 0, i > 0);
+                if (result == 0) continue;
+                if (result == 2) return "Found Teams' " + label + " button but couldn't press it.";
                 // Not on the toolbar: a narrow or compact meeting window moves buttons under "More".
-                if (i == 0 && Click(hwnd, "More|More actions|More options", 0, false) && Click(hwnd, names[i], 1500, true)) continue;
-                LogSeen(hwnd, names[i]);
-                return names[i].Split('|')[0];
+                if (i == 0 && Click(hwnd, "More|More actions|More options", 0, false, false) == 0 && Click(hwnd, names[i], 1500, true, true) == 0) continue;
+                LogSeen(hwnd, names[i], i);
+                return "Couldn't find Teams' " + label + " button.";
             }
             return null;
         }
@@ -124,32 +197,35 @@ namespace Krabbz.Blynclight
         // Words a meeting toolbar uses. Only buttons whose names contain one of these are written to the log, so no
         // person's name or meeting text ends up there.
         static readonly string[] ToolbarWords = { "react", "like", "thumb", "chat", "people", "participant", "raise", "hand", "mic", "camera", "video",
-            "share", "leave", "more", "apps", "view", "notes", "whiteboard", "record", "caption", "device", "effects", "layout", "rooms", "heart", "applause", "laugh", "surprise", "sad" };
+            "share", "leave", "more", "apps", "view", "notes", "whiteboard", "record", "caption", "device", "effects", "layout", "rooms", "heart", "applause", "laugh", "surprise", "sad", "lower", "clap", "emoji" };
 
         // When a button can't be found, writes what the window offers (toolbar-style names, their control types and automation
         // IDs) to app.log, so the next try can be fixed from facts.
-        static void LogSeen(IntPtr hwnd, string wanted)
+        static void LogSeen(IntPtr hwnd, string wanted, int step)
         {
             try
             {
-                var found = FindWide(hwnd);
+                var sets = FindSets(hwnd, step > 0);
+                var found = sets[0];
                 var seen = new List<string>();
                 int other = 0;
-                for (int i = 0; i < found.Count && i < 600; i++)
+                foreach (var set in sets)
+                for (int i = 0; i < set.Count && i < 600; i++)
                 {
-                    string name = NameOf(found[i]);
+                    var one = set[i];
+                    string name = NameOf(one);
                     string lower = name.ToLowerInvariant();
                     bool known = false;
                     foreach (string word in ToolbarWords) if (lower.Contains(word)) { known = true; break; }
                     if (!known || name.Length > 40) { other++; continue; }
                     string type = "?", id = "";
-                    try { type = found[i].Current.ControlType.ProgrammaticName.Replace("ControlType.", ""); id = found[i].Current.AutomationId ?? ""; }
+                    try { type = one.Current.ControlType.ProgrammaticName.Replace("ControlType.", ""); id = one.Current.AutomationId ?? ""; }
                     catch (ElementNotAvailableException) { }
                     if (id.Length > 40) id = id.Substring(0, 40);
-                    string item = name + " [" + type + (id.Length > 0 ? ", " + id : "") + "]";
+                    string item = name + " [" + type + (id.Length > 0 ? ", " + id : "") + ", " + PatternsOf(one) + "]";
                     if (!seen.Contains(item) && seen.Count < 40) seen.Add(item);
                 }
-                Program.LogEvent("Teams button '" + wanted + "' not found. Toolbar-style buttons seen: " + (seen.Count == 0 ? "none" : string.Join("; ", seen.ToArray())) +
+                Program.LogEvent("Teams button '" + wanted + "' not found at step " + (step + 1) + ". Toolbar-style buttons seen: " + (seen.Count == 0 ? "none" : string.Join("; ", seen.ToArray())) +
                     ". Other buttons not listed: " + other + ". Total " + found.Count);
             }
             catch (Exception ex) { Program.LogError("Looking at the Teams buttons", ex); }

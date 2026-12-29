@@ -2772,8 +2772,8 @@ namespace Krabbz.Blynclight
             // Teams has no shortcut for Chat, People or React, so press its own buttons. That needs no focus.
             if (app == MeetingApp.Teams && action.TeamsClick != null)
             {
-                string missing = MeetingUia.ClickPath(meeting.Handle, action.TeamsClick);
-                if (missing != null) return "Couldn't find Teams' " + missing + " button.";
+                string problem = MeetingUia.ClickPath(meeting.Handle, action.TeamsClick);
+                if (problem != null) return problem;
                 used = meeting.Handle;
                 return null;
             }
