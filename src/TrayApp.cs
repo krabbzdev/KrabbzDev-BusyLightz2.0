@@ -1253,9 +1253,11 @@ namespace Krabbz.Blynclight
             }
             string holders = LikelyHotkeyHolders();
             Program.LogEvent("Hotkey problem: " + string.Join(", ", failed.ToArray()) + " is taken. Likely holders: " + holders);
-            tray.ShowBalloonTip(5000, Program.AppName,
-                string.Join(", ", failed.ToArray()) + " is already used by another program, so that hotkey won't work." +
-                (holders.Length > 0 ? " Running now that may hold it: " + holders + "." : "") + " You can turn these hotkeys off in Settings.", ToolTipIcon.Warning);
+            // Balloon text is cut at 255 characters: the NVIDIA note comes first, the running programs only if they fit.
+            string text = string.Join(", ", failed.ToArray()) + " is already used by another program, so that hotkey won't work. " +
+                "If you have NVIDIA, you may need to turn off its overlay (Alt+Z) in the NVIDIA app.";
+            if (holders.Length > 0 && text.Length + holders.Length + 18 < 250) text += " Running: " + holders + ".";
+            tray.ShowBalloonTip(5000, Program.AppName, text, ToolTipIcon.Warning);
         }
 
         public void ShowWindow()
