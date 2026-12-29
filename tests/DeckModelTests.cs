@@ -69,6 +69,10 @@ static class DeckModelTests
     static void Names()
     {
         Check("Exact name matches", ButtonName.Matches("Chat", "Chat", false));
+        Check("Another name for the same button matches", ButtonName.MatchesAny("Reactions", "React|Reactions", false));
+        Check("The first name still matches", ButtonName.MatchesAny("React (Ctrl+Shift+X)", "React|Reactions", false));
+        Check("A different button does not match", !ButtonName.MatchesAny("Raise", "React|Reactions", false));
+        Check("A loose list finds Thumbs up", ButtonName.MatchesAny("Thumbs up", "Like|Thumbs up", true));
         Check("Case is ignored", ButtonName.Matches("chat", "CHAT", false));
         Check("Name with shortcut matches", ButtonName.Matches("Chat (Ctrl+Shift+2)", "Chat", false));
         Check("Name with unread count matches", ButtonName.Matches("Chat, 3 unread", "Chat", false));

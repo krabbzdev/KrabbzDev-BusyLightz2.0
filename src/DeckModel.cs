@@ -826,6 +826,15 @@ namespace Krabbz.Blynclight
     // Matching a button's name when pressing it by name.
     static class ButtonName
     {
+        // want can list other names for the same button, "React|Reactions": any of them matches.
+        public static bool MatchesAny(string name, string want, bool loose)
+        {
+            if (want == null) return false;
+            foreach (string one in want.Split('|'))
+                if (Matches(name, one, loose)) return true;
+            return false;
+        }
+
         // "Chat" matches "Chat", "Chat (Ctrl+Shift+2)" and "Chat, 3 unread", but not "Chat with everyone".
         // loose (menu items like Like or Love): any name containing the word.
         public static bool Matches(string name, string want, bool loose)

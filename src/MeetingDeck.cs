@@ -49,9 +49,9 @@ namespace Krabbz.Blynclight
             new DeckAction { Id = "chat", Icon = "\U0001F4AC", Label = "Chat", ReturnFocus = false,
                 Zoom = new KeyCombo((byte)'H', Alt), TeamsClick = new[] { "Chat" } },
             new DeckAction { Id = "people", Icon = "\U0001F465", Label = "People", ReturnFocus = false,
-                Zoom = new KeyCombo((byte)'U', Alt), TeamsClick = new[] { "People" } },
+                Zoom = new KeyCombo((byte)'U', Alt), TeamsClick = new[] { "People|Participants" } },
             new DeckAction { Id = "thumbs", Icon = "\U0001F44D", Label = "Thumbs Up", ReturnFocus = true,
-                Zoom = new KeyCombo((byte)'5', Alt, Shift), TeamsClick = new[] { "React", "Like" } },
+                Zoom = new KeyCombo((byte)'5', Alt, Shift), TeamsClick = new[] { "React|Reactions", "Like|Thumbs up|Thumb up" } },
             new DeckAction { Id = "leave", Icon = "\U0001F4DE", Label = "Leave", ReturnFocus = false, Confirm = true,
                 Zoom = new KeyCombo((byte)'Q', Alt), Teams = new KeyCombo((byte)'H', Ctrl, Shift) },
         };

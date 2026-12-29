@@ -18,6 +18,20 @@ namespace Krabbz.Blynclight
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox));
 
+        // For pressing: also menu items, list items and split buttons (a reaction can be a menu item or live under "More").
+        static readonly Condition WideCondition = new OrCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.SplitButton),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+
+        static AutomationElementCollection FindWide(IntPtr hwnd)
+        {
+            return AutomationElement.FromHandle(hwnd).FindAll(TreeScope.Descendants, WideCondition);
+        }
+
         static AutomationElementCollection Find(IntPtr hwnd)
         {
             var root = AutomationElement.FromHandle(hwnd);
@@ -85,9 +99,9 @@ namespace Krabbz.Blynclight
             int until = Environment.TickCount + waitMs;
             while (true)
             {
-                var found = Find(hwnd);
+                var found = FindWide(hwnd);
                 for (int i = 0; i < found.Count; i++)
-                    if (ButtonName.Matches(NameOf(found[i]), want, loose)) return Press(found[i]);
+                    if (ButtonName.MatchesAny(NameOf(found[i]), want, loose)) return Press(found[i]);
                 if (unchecked(until - Environment.TickCount) <= 0) return false;
                 Thread.Sleep(150);
             }
@@ -97,8 +111,48 @@ namespace Krabbz.Blynclight
         public static string ClickPath(IntPtr hwnd, string[] names)
         {
             for (int i = 0; i < names.Length; i++)
-                if (!Click(hwnd, names[i], i == 0 ? 0 : 1500, i > 0)) return names[i];
+            {
+                if (Click(hwnd, names[i], i == 0 ? 0 : 1500, i > 0)) continue;
+                // Not on the toolbar: a narrow or compact meeting window moves buttons under "More".
+                if (i == 0 && Click(hwnd, "More|More actions|More options", 0, false) && Click(hwnd, names[i], 1500, true)) continue;
+                LogSeen(hwnd, names[i]);
+                return names[i].Split('|')[0];
+            }
             return null;
+        }
+
+        // Words a meeting toolbar uses. Only buttons whose names contain one of these are written to the log, so no
+        // person's name or meeting text ends up there.
+        static readonly string[] ToolbarWords = { "react", "like", "thumb", "chat", "people", "participant", "raise", "hand", "mic", "camera", "video",
+            "share", "leave", "more", "apps", "view", "notes", "whiteboard", "record", "caption", "device", "effects", "layout", "rooms", "heart", "applause", "laugh", "surprise", "sad" };
+
+        // When a button can't be found, writes what the window offers (toolbar-style names, their control types and automation
+        // IDs) to app.log, so the next try can be fixed from facts.
+        static void LogSeen(IntPtr hwnd, string wanted)
+        {
+            try
+            {
+                var found = FindWide(hwnd);
+                var seen = new List<string>();
+                int other = 0;
+                for (int i = 0; i < found.Count && i < 600; i++)
+                {
+                    string name = NameOf(found[i]);
+                    string lower = name.ToLowerInvariant();
+                    bool known = false;
+                    foreach (string word in ToolbarWords) if (lower.Contains(word)) { known = true; break; }
+                    if (!known || name.Length > 40) { other++; continue; }
+                    string type = "?", id = "";
+                    try { type = found[i].Current.ControlType.ProgrammaticName.Replace("ControlType.", ""); id = found[i].Current.AutomationId ?? ""; }
+                    catch (ElementNotAvailableException) { }
+                    if (id.Length > 40) id = id.Substring(0, 40);
+                    string item = name + " [" + type + (id.Length > 0 ? ", " + id : "") + "]";
+                    if (!seen.Contains(item) && seen.Count < 40) seen.Add(item);
+                }
+                Program.LogEvent("Teams button '" + wanted + "' not found. Toolbar-style buttons seen: " + (seen.Count == 0 ? "none" : string.Join("; ", seen.ToArray())) +
+                    ". Other buttons not listed: " + other + ". Total " + found.Count);
+            }
+            catch (Exception ex) { Program.LogError("Looking at the Teams buttons", ex); }
         }
     }
 }
