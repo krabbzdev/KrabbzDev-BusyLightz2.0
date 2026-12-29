@@ -504,6 +504,21 @@ namespace Krabbz.Blynclight
             g.InterpolationMode = old;
         }
 
+        // A slash from top left to bottom right across the icon, with a gap of the key's colour either side of it (like the mic off icon).
+        public static void DrawSlash(Graphics g, Rectangle box, Color line, Color gap)
+        {
+            int side = Math.Max(8, Math.Min(box.Width, box.Height) - 2);
+            float x = box.X + (box.Width - side) / 2f, y = box.Y + (box.Height - side) / 2f;
+            var from = new PointF(x + side * 0.16f, y + side * 0.14f);
+            var to = new PointF(x + side * 0.86f, y + side * 0.84f);
+            float width = Math.Max(2f, side * 0.085f);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var wide = new Pen(gap, width * 2.6f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
+                g.DrawLine(wide, from, to);
+            using (var pen = new Pen(line, width) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
+                g.DrawLine(pen, from, to);
+        }
+
         // Which picture a key shows for the meeting app and state, or null for the key's normal icon (Zoom's own look comes later).
         public static string For(string actionId, bool zoom, MeetingState st)
         {
@@ -652,6 +667,7 @@ namespace Krabbz.Blynclight
         public bool Armed;         // Leave, waiting for its second click
         public Action<MouseEventArgs> RightClicked;
         public bool Keypad;             // the keypad look: raised square keys
+        public bool Hidden;             // Chat / People while that panel is hidden: dimmer key, icon crossed out
         public string Glyph;            // a Teams-style icon (see TeamsIcons) drawn instead of the emoji, or null
         public DeckAction[] Quad;       // when set, the key is cut into 2 x 2 small keys, one per reaction
         public Action<int> QuadClicked; // a small key was clicked
@@ -719,7 +735,12 @@ namespace Krabbz.Blynclight
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                 g.DrawImage(Picture, spot);
             }
-            else if (Glyph != null && !Armed && TeamsIcons.Get(Glyph) != null) TeamsIcons.Draw(g, Glyph, new Rectangle(0, top, Width, iconBox), text);
+            else if (Glyph != null && !Armed && TeamsIcons.Get(Glyph) != null)
+            {
+                var box = new Rectangle(0, top, Width, iconBox);
+                TeamsIcons.Draw(g, Glyph, box, text);
+                if (Hidden) TeamsIcons.DrawSlash(g, box, text, fill);
+            }
             else DeckFont.Draw(g, Armed ? "\u26A0" : DeckIcon.IsPicture(Icon) ? "\u2B50" : Icon, iconFont, new Rectangle(0, top, Width, iconBox), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             string label = Armed ? "Click again" : (StateLabel ?? Label);
@@ -2024,10 +2045,19 @@ namespace Krabbz.Blynclight
                 }
                 string glyph = items[i].Action != null && items[i].Icon == items[i].Action.Icon ? TeamsIcons.For(items[i].Action.Id, status.IndexOf("Zoom", StringComparison.OrdinalIgnoreCase) >= 0, state) : null;
                 if (tile.Glyph != glyph) { tile.Glyph = glyph; tile.Invalidate(); }
+                // Chat and People are toggles: while the panel is known to be hidden, a dimmer key with the icon crossed out.
+                bool panelHidden = glyph != null && state != null && ((items[i].Action.Id == "chat" && state.ChatOpen == false) || (items[i].Action.Id == "people" && state.PeopleOpen == false));
+                if (tile.Hidden != panelHidden) { tile.Hidden = panelHidden; tile.Invalidate(); }
                 bool stateOn = AppSettings.DeckStateColors && (items[i].Style == null || !items[i].Style.NoState);
                 bool lit = DeckLook.Resolve(items[i].Id, state, items[i].Style, AppSettings.DeckStateColors, out fill, out label);
                 string off = lit || !stateOn ? null : DeckLook.OffLabel(items[i].Id, state);
                 Color? newFill = lit ? (Color?)fill : null;
+                if (panelHidden)
+                {
+                    newFill = DeckLayout.Shade(tile.Base ?? palette.Tile, -0.38);
+                    lit = true;
+                    label = items[i].Action.Id == "chat" ? "Chat Hidden" : "People Hidden";
+                }
                 if (tile.Fill != newFill || tile.StateLabel != (lit ? label : off) || tile.Dimmed != (off != null))
                 {
                     tile.Fill = newFill;

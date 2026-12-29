@@ -78,6 +78,12 @@ static class DeckSmoke
             deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = true, CameraOn = false, HandUp = true, Sharing = true }, "Teams");
             Pump(500);
             Save(deck, Path.Combine(outDir, "deck-teams-off-dark.png"));
+            deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false, ChatOpen = true, PeopleOpen = false }, "Teams");
+            Pump(500);
+            Save(deck, Path.Combine(outDir, "deck-teams-chat-open-dark.png"));
+            deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false, ChatOpen = false, PeopleOpen = false }, "Teams");
+            Pump(500);
+            Save(deck, Path.Combine(outDir, "deck-teams-both-hidden-dark.png"));
             deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Zoom");
             Pump(500);
             Save(deck, Path.Combine(outDir, "deck-quad-zoom-dark.png"));

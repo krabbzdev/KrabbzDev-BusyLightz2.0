@@ -692,6 +692,7 @@ namespace Krabbz.Blynclight
     class MeetingState
     {
         public bool? Muted, CameraOn, HandUp, Sharing;
+        public bool? ChatOpen, PeopleOpen;   // the Chat / People panel is showing (null: not known, the key keeps its normal look)
         // Which of the four the buttons contradicted each other on (1 mute, 2 camera, 4 hand, 8 share). Those show the
         // neutral tile, and an older value is not held over them.
         public int Unclear;
