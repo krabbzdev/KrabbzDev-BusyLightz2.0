@@ -2033,15 +2033,24 @@ namespace Krabbz.Blynclight
         static bool MeetingControlsOn() { return AppSettings.MeetingControls != MeetingControlsMode.Off; }
 
         bool zoomRead;
+        int surveying;
         bool teamsRead;   // set while a Teams window is being read (Teams has the call clock the timer follows)
 
         MeetingState ReadState(IntPtr hwnd)
         {
             try
             {
-                var read = MeetingState.Parse(MeetingUia.Buttons(hwnd));
+                var read = MeetingState.Parse(MeetingUia.Buttons(hwnd, zoomRead));
                 if (teamsRead) read.ClockSeconds = MeetingUia.CallClock(hwnd, "Teams");
-                else if (zoomRead) { MeetingUia.SurveyZoom(hwnd); MeetingUia.CallClock(hwnd, "Zoom"); }   // logging only for now
+                else if (zoomRead && Interlocked.CompareExchange(ref surveying, 1, 0) == 0)
+                {
+                    // Logging only, and slow on Zoom's big control tree: on its own thread so the meeting state never waits for it.
+                    Program.Background("Zoom survey", delegate
+                    {
+                        try { MeetingUia.SurveyZoom(hwnd); MeetingUia.CallClock(hwnd, "Zoom"); }
+                        finally { Interlocked.Exchange(ref surveying, 0); }
+                    });
+                }
                 return read;
             }
             catch (Exception ex)
@@ -2090,7 +2099,11 @@ namespace Krabbz.Blynclight
             }
             // Teams shows no readable hand state, so until a real reading says otherwise the deck goes by its own Hand presses.
             if (read != null && read.HandUp.HasValue) handTracked = null;
-            else if (DeckAction.QuadOn && handTracked.HasValue && state != null) { state.HandUp = handTracked; }
+            else if (DeckAction.QuadOn && handTracked.HasValue && text != "No meeting")
+            {
+                if (state == null) state = new MeetingState();   // nothing else is known (Zoom's hidden toolbar): the hand alone
+                state.HandUp = handTracked;
+            }
             if (changed) Invalidate();
             ApplyState();
         }
@@ -2390,7 +2403,7 @@ namespace Krabbz.Blynclight
                         else
                         {
                             if (item.Action != null && item.Action.Id == "hand") Program.LogEvent("Hand key pressed; the deck showed hand " + (state == null || !state.HandUp.HasValue ? "unknown" : state.HandUp.Value ? "up" : "down"));
-                            if (DeckAction.QuadOn && item.Action != null && item.Action.Id == "hand" && state != null) handTracked = !(state.HandUp == true);
+                            if (DeckAction.QuadOn && item.Action != null && item.Action.Id == "hand") handTracked = !(state != null && state.HandUp == true);
                             CheckMeeting();   // show the new mute/camera state soon
                         }
                     });

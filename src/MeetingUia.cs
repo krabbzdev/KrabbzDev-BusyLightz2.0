@@ -82,11 +82,35 @@ namespace Krabbz.Blynclight
         }
 
         // The buttons in a window, with their on/off state where that's useful. Empty if the window can't be read.
-        public static List<UiaButton> Buttons(IntPtr hwnd)
+        // Zoom keeps its toolbar in one window and may leave a small floating window as the one the deck picked, so for Zoom the buttons of
+        // all of the meeting program's windows are read together (the same narrow Button / CheckBox search for each).
+        public static List<UiaButton> Buttons(IntPtr hwnd, bool wholeProcess)
+        {
+            var elements = new List<AutomationElement>();
+            foreach (AutomationElement e in Find(hwnd)) { if (elements.Count >= MaxButtons) break; elements.Add(e); }
+            if (wholeProcess)
+            {
+                try
+                {
+                    int pid = AutomationElement.FromHandle(hwnd).Current.ProcessId;
+                    var windows = AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, pid));
+                    for (int w = 0; w < windows.Count && w < 12; w++)
+                    {
+                        if (windows[w].Current.NativeWindowHandle == hwnd.ToInt32()) continue;
+                        foreach (AutomationElement e in windows[w].FindAll(TreeScope.Descendants, ButtonCondition)) { if (elements.Count >= MaxButtons) break; elements.Add(e); }
+                    }
+                }
+                catch (Exception) { }
+            }
+            return ButtonsOf(elements);
+        }
+
+        public static List<UiaButton> Buttons(IntPtr hwnd) { return Buttons(hwnd, false); }
+
+        static List<UiaButton> ButtonsOf(List<AutomationElement> found)
         {
             var result = new List<UiaButton>();
-            var found = Find(hwnd);
-            int count = Math.Min(found.Count, MaxButtons);
+            int count = found.Count;
             for (int i = 0; i < count; i++)
             {
                 string name = NameOf(found[i]);
@@ -143,7 +167,7 @@ namespace Krabbz.Blynclight
                 var lines = new List<string>();
                 int total = 0;
                 foreach (var set in FindSets(hwnd, true))
-                    for (int i = 0; i < set.Count && i < 600; i++)
+                    for (int i = 0; i < set.Count && i < 300; i++)
                     {
                         total++;
                         try
