@@ -54,6 +54,65 @@ static class DeckSmoke
         }
     }
 
+    // The deck draws at the screen's real resolution (it is per-monitor DPI aware): pretend the screen is at 150% and check
+    // that everything grows with it, nothing hangs outside, the shape fits, and the Quick Click keys draw on the real screen.
+    static void Scaled(string outDir, int dpi)
+    {
+        AppSettings.DeckTheme = "Graphite";
+        AppSettings.DeckLook = DeckStyle.Keypad;
+        AppSettings.DeckColumns = 4;
+        AppSettings.DeckSize = DeckLayout.DefaultSize;
+        AppSettings.DeckCustomButtons = new List<CustomButton>();
+        AppSettings.DeckOrderSaved = "";
+        AppSettings.DeckCollapsed = false;
+        DeckDpi.Override = 0;
+        MeetingDeck.ShowNow(null);
+        Pump(800);
+        var one = MeetingDeck.Current;
+        Check("(scale) the normal deck opens", one != null && one.Visible);
+        int w1 = one == null ? 0 : one.Width, h1 = one == null ? 0 : one.Height;
+        MeetingDeck.CloseDeck();
+        Pump(300);
+
+        DeckDpi.Override = dpi;
+        try
+        {
+            MeetingDeck.ShowNow(null);
+            Pump(1200);
+            var deck = MeetingDeck.Current;
+            Check("(scale) the deck opens at " + dpi + " dpi", deck != null && deck.Visible);
+            if (deck == null) return;
+            float f = dpi / 96f;
+            Check("(scale) the window grows with the screen scale", Math.Abs(deck.Width - w1 * f) <= 4 && Math.Abs(deck.Height - h1 * f) <= 6,
+                w1 + "x" + h1 + " -> " + deck.Width + "x" + deck.Height);
+            var now = DateTime.UtcNow;
+            var sample = new DeckAgendaData { Status = DeckAgendaData.Ok };
+            sample.Todo.Add(new CalendarMeeting { Id = "a", Subject = "Weekly team check-in", StartUtc = now.AddMinutes(12), EndUtc = now.AddMinutes(42), JoinUrl = "https://teams.microsoft.com/l/meetup-join/demo", Response = "accepted", Location = "" });
+            sample.Todo.Add(new CalendarMeeting { Id = "b", Subject = "Project kickoff with Contoso", StartUtc = now.AddMinutes(75), EndUtc = now.AddMinutes(135), JoinUrl = "https://us02web.zoom.us/j/123456789", Response = "accepted", Location = "" });
+            sample.Todo.Add(new CalendarMeeting { Id = "c", Subject = "Daily stand-up", StartUtc = now.AddHours(17), EndUtc = now.AddHours(17.25), JoinUrl = "https://teams.microsoft.com/l/meetup-join/demo3", Response = "accepted", Location = "" });
+            sample.Todo.Add(new CalendarMeeting { Id = "d", Subject = "Budget review", StartUtc = now.AddHours(19), EndUtc = now.AddHours(19.75), JoinUrl = "https://us02web.zoom.us/j/987654321", Response = "accepted", Location = "" });
+            deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = false, Sharing = false }, "Teams");
+            Pump(500);
+            Check("(scale) nothing hangs outside the window", deck.FirstOutsideChild() == null, deck.FirstOutsideChild());
+            Check("(scale) the Quick Click row has its three keys", deck.QuickKeyCount == 3, deck.QuickKeyCount.ToString());
+            Check("(scale) shape matches the window", deck.ShapeMatches, deck.Width + "x" + deck.Height);
+            string shown = deck.QuickKeyOnScreenProblem();
+            Console.WriteLine(shown == null ? "PASS (scale) the first Quick Click key shows on the real screen" : shown.StartsWith("skip") ? "INFO " + shown : "FAIL (scale) the first Quick Click key shows on the real screen (" + shown + ")");
+            if (shown != null && !shown.StartsWith("skip")) failures++;
+            Save(deck, Path.Combine(outDir, "deck-scaled-" + dpi + "-dark.png"));
+            AppSettings.DeckSize = 190;
+            deck.Rebuild();
+            deck.ShowSample(sample, new MeetingState { Muted = true, CameraOn = true, HandUp = false, Sharing = false }, "Teams");
+            Pump(300);
+            Check("(scale) nothing hangs outside (big)", deck.FirstOutsideChild() == null, deck.FirstOutsideChild());
+            Check("(scale) shape matches (big)", deck.ShapeMatches, deck.Width + "x" + deck.Height);
+            AppSettings.DeckSize = DeckLayout.DefaultSize;
+            MeetingDeck.CloseDeck();
+            Pump(300);
+        }
+        finally { DeckDpi.Override = 0; }
+    }
+
     static void Corners(string outDir)
     {
         var colors = new[] { Color.FromArgb(200, 40, 40), Color.FromArgb(30, 140, 60), Color.FromArgb(240, 200, 50) };
@@ -319,6 +378,7 @@ static class DeckSmoke
                 Pump(300);
                 Check("The deck closes", !MeetingDeck.IsOpen);
             }
+            Scaled(outDir, 144);
             Corners(outDir);
         }
         catch (Exception ex)

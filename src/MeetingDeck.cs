@@ -257,6 +257,80 @@ namespace Krabbz.Blynclight
     // One button on the deck.
     // The deck is laid out in pixels, so its text is sized in pixels too. Point-sized fonts grow with Windows display
     // scaling (125%, 150%) while the tiles and cards do not, which cut the text off.
+    // Sharp text and shapes on scaled displays. The program as a whole stays DPI-unaware (its other windows are laid out
+    // in 96 dpi pixels), but the deck window is created as per-monitor DPI aware, so Windows doesn't stretch it: it is
+    // drawn at the screen's real resolution. Factor is the deck's screen dpi / 96 (1 at 100%, 1.5 at 150%), and every
+    // size in the deck is multiplied by it. If Windows can't give the window that awareness, Factor stays 1 and the deck
+    // looks as it always did.
+    static class DeckDpi
+    {
+        public static int Override;      // test: pretend this dpi (0 = the real one)
+        public static float Factor = 1f;
+
+        public static int U(int px) { return (int)Math.Round(px * Factor); }
+
+        [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern uint GetDpiForSystem();
+        [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern int GetAwarenessFromDpiAwarenessContext(IntPtr context);
+
+        static readonly IntPtr PerMonitorV2 = new IntPtr(-4), UnawareContext = new IntPtr(-1);
+
+        sealed class Scope : IDisposable
+        {
+            readonly IntPtr previous;
+            public Scope(IntPtr previous) { this.previous = previous; }
+            public void Dispose()
+            {
+                if (previous == IntPtr.Zero) return;
+                try { SetThreadDpiAwarenessContext(previous); } catch (Exception) { }
+            }
+        }
+
+        static IDisposable Switch(IntPtr context)
+        {
+            try { return new Scope(SetThreadDpiAwarenessContext(context)); }
+            catch (Exception) { return new Scope(IntPtr.Zero); }   // Windows older than 10 (1607): nothing to switch
+        }
+
+        // While open, windows this thread creates and calls it makes are per-monitor DPI aware (the deck's).
+        public static IDisposable PerMonitor() { return Switch(PerMonitorV2); }
+        // While open, windows this thread creates are DPI-unaware like the rest of the program (Settings, dialogs).
+        public static IDisposable Unaware() { return Switch(UnawareContext); }
+
+        // Whether this window really is per-monitor aware (Windows 10 1607 or later and the switch above worked).
+        static bool IsPerMonitor(IntPtr hwnd)
+        {
+            try { return GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd)) == 2; }   // 2 = per-monitor
+            catch (Exception) { return false; }
+        }
+
+        // The factor for this window: its real dpi / 96, or 1 when it isn't per-monitor aware (then Windows does the scaling).
+        public static float ForWindow(IntPtr hwnd)
+        {
+            if (Override > 0) return Override / 96f;
+            try
+            {
+                if (!IsPerMonitor(hwnd)) return 1f;
+                uint dpi = GetDpiForWindow(hwnd);
+                return dpi >= 96 && dpi <= 960 ? dpi / 96f : 1f;
+            }
+            catch (Exception) { return 1f; }
+        }
+
+        // The scaling Windows applies to the rest of the program's windows (the system dpi / 96): a position saved by an
+        // older version was in those units.
+        public static float SystemFactor
+        {
+            get
+            {
+                try { uint dpi = GetDpiForSystem(); return dpi >= 96 && dpi <= 960 ? dpi / 96f : 1f; }
+                catch (Exception) { return 1f; }
+            }
+        }
+    }
+
     static class DeckFont
     {
         // Test hook: makes all deck text this much bigger, to prove the layout still fits (1 = normal).
@@ -1079,15 +1153,16 @@ namespace Krabbz.Blynclight
         {
             SetStyle(ControlStyles.SupportsTransparentBackColor, true);
             Cursor = Cursors.SizeNWSE;
-            Size = new Size(12, 12);
+            Size = new Size(12, 12);   // the deck sets the real size (PlaceGrip)
             BackColor = Color.Transparent;
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            using (var pen = new Pen(Line, 1.5f))
+            int step = Math.Max(3, Width / 4);
+            using (var pen = new Pen(Line, Math.Max(1.5f, Width / 8f)))
                 for (int i = 1; i <= 3; i++)
-                    e.Graphics.DrawLine(pen, Width - 1, Height - 1 - i * 3, Width - 1 - i * 3, Height - 1);
+                    e.Graphics.DrawLine(pen, Width - 1, Height - 1 - i * step, Width - 1 - i * step, Height - 1);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -1112,7 +1187,13 @@ namespace Krabbz.Blynclight
     class MeetingDeckForm : Form
     {
         int Pad = 10;
-        const int HeaderH = 28, StatusH = 16, BottomPad = 4, CardGap = 8;   // the footer line (what this window is); messages show in the title bar
+        // The footer line (what this window is); messages show in the title bar. All sizes are in real pixels: the
+        // numbers below are for a 100% screen, times DeckDpi.Factor.
+        int HeaderH { get { return DeckDpi.U(28); } }
+        int StatusH { get { return DeckDpi.U(16); } }
+        int BottomPad { get { return DeckDpi.U(4); } }
+        int CardGap { get { return DeckDpi.U(8); } }
+        Font titleFont, titleStrong, glyphFont;   // pixel fonts for the title bar, remade whenever the dpi changes
         int Gap = 8;
         bool keypad;
         int Columns = DeckLayout.DefaultColumns;   // buttons per row, from the setting
@@ -1165,13 +1246,11 @@ namespace Krabbz.Blynclight
             Text = "Meeting controls";
 
             close.Text = "\u2715";
-            close.Font = Theme.Body;
             close.BackColor = Color.Transparent;
             close.TextAlign = ContentAlignment.MiddleCenter;
             close.Cursor = Cursors.Hand;
             close.Click += delegate { Close(); };
             Controls.Add(close);
-            mini.Font = Theme.Body;
             mini.BackColor = Color.Transparent;
             mini.TextAlign = ContentAlignment.MiddleCenter;
             mini.Cursor = Cursors.Hand;
@@ -1182,7 +1261,6 @@ namespace Krabbz.Blynclight
             Controls.Add(grip);
             ClientSizeChanged += delegate { PlaceGrip(); RoundCorners(); };
             gear.Text = "\u2699";
-            gear.Font = Theme.Body;
             gear.BackColor = Color.Transparent;
             gear.TextAlign = ContentAlignment.MiddleCenter;
             gear.Cursor = Cursors.Hand;
@@ -1287,11 +1365,29 @@ namespace Krabbz.Blynclight
 
         public void Rebuild()
         {
+            using (DeckDpi.PerMonitor()) RebuildNow();
+        }
+
+        // The title bar's fonts, in pixels at this screen's scale, and the same for the little close/minimize/gear signs.
+        void MakeFonts()
+        {
+            if (titleFont != null) { titleFont.Dispose(); titleStrong.Dispose(); glyphFont.Dispose(); }
+            titleFont = new Font("Segoe UI", (float)Math.Max(9, DeckDpi.U(11)), FontStyle.Regular, GraphicsUnit.Pixel);
+            titleStrong = new Font("Segoe UI Semibold", (float)Math.Max(9, DeckDpi.U(11)), FontStyle.Regular, GraphicsUnit.Pixel);
+            glyphFont = new Font("Segoe UI", (float)Math.Max(10, DeckDpi.U(13)), FontStyle.Regular, GraphicsUnit.Pixel);
+            close.Font = mini.Font = gear.Font = glyphFont;
+        }
+
+        void RebuildNow()
+        {
             Disarm();
+            if (IsHandleCreated) DeckDpi.Factor = DeckDpi.ForWindow(Handle);
+            else if (DeckDpi.Override > 0) DeckDpi.Factor = DeckDpi.Override / 96f;
+            MakeFonts();
             palette = Resolve(AppSettings.DeckTheme);
             keypad = AppSettings.DeckLook == DeckStyle.Keypad;
-            Gap = keypad ? 4 : 8;   // the keypad's keys have a 2 pixel rim each side, so both styles show about 8 between keys
-            Pad = 8;
+            Gap = DeckDpi.U(keypad ? 4 : 8);   // the keypad's keys have a 2 pixel rim each side, so both styles show about 8 between keys
+            Pad = DeckDpi.U(8);
             BackColor = DeckStyle.Body(palette.Back, keypad);
             close.ForeColor = palette.Muted;
             grip.Line = palette.Muted;
@@ -1301,7 +1397,7 @@ namespace Krabbz.Blynclight
             tiles.Clear();
             items = BuildItems();
             Columns = AppSettings.DeckColumns;
-            float scale = AppSettings.DeckSize / 100f;
+            float scale = AppSettings.DeckSize / 100f * DeckDpi.Factor;   // the deck size setting, times the screen's scale
             TileW = DeckLayout.RoundTo4(66 * scale);   // just big enough for the icon and its label; a multiple of 4 so it is whole pixels at 125% and 150% too
             TileH = DeckLayout.RoundTo4(74 * scale);
             Opacity = AppSettings.DeckOpacity / 100.0;
@@ -1315,11 +1411,11 @@ namespace Krabbz.Blynclight
             int keysBottom = gridBottom;
             bool quickOn = AppSettings.DeckQuickRow;
             int quickArea = (int)Math.Round(DeckQuickKey.AreaFor(AppSettings.DeckQuickLarge) * scale);
-            if (quickOn) gridBottom += 2 + quickArea;
+            if (quickOn) gridBottom += DeckDpi.U(2) + quickArea;
             ClientSize = new Size(totalW, gridBottom + StatusH + BottomPad);
-            close.Bounds = new Rectangle(ClientSize.Width - 34, 2, 28, 26);
-            mini.Bounds = new Rectangle(ClientSize.Width - 62, 2, 28, 26);
-            gear.Bounds = new Rectangle(ClientSize.Width - 90, 2, 28, 26);
+            close.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(34), DeckDpi.U(2), DeckDpi.U(28), DeckDpi.U(26));
+            mini.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(62), DeckDpi.U(2), DeckDpi.U(28), DeckDpi.U(26));
+            gear.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(90), DeckDpi.U(2), DeckDpi.U(28), DeckDpi.U(26));
             gear.ForeColor = palette.Muted;
             card.Palette = later.Palette = palette;
             card.Keypad = later.Keypad = keypad;
@@ -1328,7 +1424,7 @@ namespace Krabbz.Blynclight
             foreach (var t in tiles) t.Visible = !AppSettings.DeckCollapsed;
             card.Bounds = new Rectangle(Pad + gridW + CardGap, HeaderH, cardW, Math.Min(rows, 2) * TileH + (Math.Min(rows, 2) - 1) * Gap);
             later.Bounds = new Rectangle(Pad, gridBottom + Gap, totalW - Pad * 2, 0);
-            BuildQuickRow(quickOn, scale, Pad + (gridW) / 2, keysBottom + 2, quickArea);
+            BuildQuickRow(quickOn, scale, Pad + (gridW) / 2, keysBottom + DeckDpi.U(2), quickArea);
 
             for (int i = 0; i < items.Count; i++)
             {
@@ -1450,10 +1546,10 @@ namespace Krabbz.Blynclight
         {
             Program.Guard("Meeting controls calendar", delegate
             {
-                if (agenda.Status == DeckAgendaData.NeedSignIn) { if (MeetingDeck.OpenSettings != null) MeetingDeck.OpenSettings(); }
+                if (agenda.Status == DeckAgendaData.NeedSignIn) { if (MeetingDeck.OpenSettings != null) MeetingDeck.Outside(MeetingDeck.OpenSettings); }
                 else if (agenda.Status == DeckAgendaData.NeedAccess)
                 {
-                    if (MeetingDeck.GrantCalendar != null) MeetingDeck.GrantCalendar();
+                    if (MeetingDeck.GrantCalendar != null) MeetingDeck.Outside(MeetingDeck.GrantCalendar);
                     // Look again shortly, once the sign-in in the browser is done.
                     var again = new System.Windows.Forms.Timer { Interval = 20000 };
                     again.Tick += delegate { again.Stop(); again.Dispose(); if (!IsDisposed) RefreshCalendar(); };
@@ -1484,6 +1580,11 @@ namespace Krabbz.Blynclight
         public void ShowAtSavedPosition(Rectangle? near)
         {
             var saved = AppSettings.DeckPosition;
+            if (saved.HasValue && !AppSettings.DeckPositionIsPhysical)   // saved by a version that was stretched by Windows
+            {
+                float f = DeckDpi.SystemFactor;
+                saved = new Point((int)Math.Round(saved.Value.X * f), (int)Math.Round(saved.Value.Y * f));
+            }
             if (saved.HasValue && OnAScreen(saved.Value)) Location = saved.Value;
             else Location = DefaultLocation(near);
             Show();
@@ -1790,6 +1891,7 @@ namespace Krabbz.Blynclight
                     return;
                 }
                 var made = new CustomButton { Id = CustomButton.NewId(), Icon = "\u2B50", Kind = CustomButton.Url, Label = "", Target = "" };
+                using (DeckDpi.Unaware())
                 using (var dialog = new CustomButtonDialog(made) { QuickMode = true, TopMost = true })
                 {
                     if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -1828,6 +1930,7 @@ namespace Krabbz.Blynclight
         void ShowQuickMenu(int index, Point screen)
         {
             var menu = new ContextMenuStrip();
+            ScaleMenu(menu);
             menu.Closed += delegate { BeginInvoke((Action)menu.Dispose); };
             if (index < quickButtons.Count)
             {
@@ -1853,6 +1956,7 @@ namespace Krabbz.Blynclight
             if (index < 0 || index >= quickButtons.Count) return;
             var original = quickButtons[index];
             var copy = new CustomButton { Id = original.Id, Icon = original.Icon, Label = original.Label, Kind = original.Kind, Target = original.Target, Hotkeys = "" };
+            using (DeckDpi.Unaware())
             using (var dialog = new CustomButtonDialog(copy) { QuickMode = true, TopMost = true })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -1946,7 +2050,7 @@ namespace Krabbz.Blynclight
             base.OnPaint(e);
             var g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            int inset = flashing ? 2 : 0;
+            int inset = flashing ? DeckDpi.U(2) : 0;
             using (var pen = new Pen(flashing ? Theme.Teams : palette.Border, flashing ? 4 : 1))
             using (var edge = Theme.Rounded(new Rectangle(inset, inset, Width - 1 - inset * 2, Height - 1 - inset * 2), CornerRadius))
                 g.DrawPath(pen, edge);
@@ -1965,7 +2069,7 @@ namespace Krabbz.Blynclight
             try
             {
                 using (var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
-                    if (icon != null) footerIcon = new Bitmap(icon.ToBitmap(), new Size(12, 12));
+                    if (icon != null) footerIcon = new Bitmap(icon.ToBitmap(), new Size(DeckDpi.U(12), DeckDpi.U(12)));
             }
             catch (Exception) { footerIcon = null; }
             return footerIcon;
@@ -1983,11 +2087,11 @@ namespace Krabbz.Blynclight
         void ToggleShowDuringMeetings()
         {
             AppSettings.MeetingControls = AppSettings.MeetingControls == MeetingControlsMode.Auto ? MeetingControlsMode.Manual : MeetingControlsMode.Auto;
-            if (MeetingDeck.ModeChanged != null) MeetingDeck.ModeChanged();
+            if (MeetingDeck.ModeChanged != null) MeetingDeck.Outside(MeetingDeck.ModeChanged);
             Invalidate();
         }
 
-        Rectangle FooterRect { get { return new Rectangle(Pad, Height - StatusH - 2, Math.Max(10, Width - Pad - 20), StatusH); } }
+        Rectangle FooterRect { get { return new Rectangle(Pad, Height - StatusH - DeckDpi.U(2), Math.Max(10, Width - Pad - DeckDpi.U(20)), StatusH); } }
 
         // A thin line at the bottom saying what this window is and where it comes from. Click it to open the main window.
         void DrawFooter(Graphics g)
@@ -1995,23 +2099,26 @@ namespace Krabbz.Blynclight
             var r = FooterRect;
             // On the right: "Show during meetings" with a small switch. It is the main window's Auto (on) / Manual (off) setting.
             bool on = AppSettings.MeetingControls == MeetingControlsMode.Auto;
-            using (var small = new Font("Segoe UI", 11f, FontStyle.Regular, GraphicsUnit.Pixel))
+            int fp = DeckDpi.U(11);
+            using (var small = new Font("Segoe UI", (float)fp, FontStyle.Regular, GraphicsUnit.Pixel))
             {
                 const string Label = "Show during meetings";
                 int labelW = TextRenderer.MeasureText(g, Label, small, new Size(400, r.Height), TextFormatFlags.NoPadding).Width;
-                var pill = new Rectangle(r.Right - 24, r.Y + (r.Height - 12) / 2, 24, 12);
-                var labelRect = new Rectangle(pill.X - 6 - labelW, r.Y, labelW, r.Height);
+                int pw = DeckDpi.U(24), ph = DeckDpi.U(12);
+                var pill = new Rectangle(r.Right - pw, r.Y + (r.Height - ph) / 2, pw, ph);
+                var labelRect = new Rectangle(pill.X - DeckDpi.U(6) - labelW, r.Y, labelW, r.Height);
                 toggleRect = Rectangle.Union(labelRect, pill);
                 Color track = on ? Theme.Green : Color.FromArgb(110, 110, 120);
-                Theme.FillRounded(g, pill, 6, track, track);
-                using (var knob = new SolidBrush(Color.White)) g.FillEllipse(knob, on ? pill.Right - 11 : pill.X + 1, pill.Y + 1, 10, 10);
+                Theme.FillRounded(g, pill, ph / 2, track, track);
+                using (var knob = new SolidBrush(Color.White)) g.FillEllipse(knob, on ? pill.Right - ph + 1 : pill.X + 1, pill.Y + 1, ph - 2, ph - 2);
                 TextRenderer.DrawText(g, Label, small, labelRect, palette.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                r = new Rectangle(r.X, r.Y, Math.Max(10, toggleRect.Left - 10 - r.X), r.Height);
+                r = new Rectangle(r.X, r.Y, Math.Max(10, toggleRect.Left - DeckDpi.U(10) - r.X), r.Height);
             }
             int x = r.X;
             var icon = FooterIcon();
-            if (icon != null) { g.DrawImage(icon, x, r.Y + (r.Height - 12) / 2, 12, 12); x += 17; }
-            using (var font = new Font("Segoe UI", 11f, FontStyle.Regular, GraphicsUnit.Pixel))
+            int isz = DeckDpi.U(12);
+            if (icon != null) { g.DrawImage(icon, x, r.Y + (r.Height - isz) / 2, isz, isz); x += isz + DeckDpi.U(5); }
+            using (var font = new Font("Segoe UI", (float)fp, FontStyle.Regular, GraphicsUnit.Pixel))
                 TextRenderer.DrawText(g, Program.AppName + "  \u00B7  for Zoom and Teams", font,
                     new Rectangle(x, r.Y, Math.Max(10, r.Right - x), r.Height), palette.Muted,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
@@ -2021,36 +2128,36 @@ namespace Krabbz.Blynclight
         void DrawHeader(Graphics g)
         {
             const TextFormatFlags Flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
-            int right = gear.Left - 8;
+            int right = gear.Left - DeckDpi.U(8);
             // The badge: which app the buttons are aimed at; click to switch when both are open.
             bool none = status == "No meeting";
             string badge = none ? "\u25CB No meeting" : "\u25CF " + status + (MeetingDeck.Pinned != MeetingApp.None ? " \u00B7 pinned" : "") + (appsOpen.Count > 1 ? " \u21C4" : "");
-            var badgeSize = TextRenderer.MeasureText(g, badge, Theme.Small, new Size(400, HeaderH), Flags);
+            var badgeSize = TextRenderer.MeasureText(g, badge, titleFont, new Size(400, HeaderH), Flags);
             int bw = badgeSize.Width + 14, bh = badgeSize.Height + 6;
             badgeRect = new Rectangle(right - bw, (HeaderH - bh) / 2, bw, bh);
             if (none)
             {
-                TextRenderer.DrawText(g, badge, Theme.Small, badgeRect, palette.Muted, Flags | TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, badge, titleFont, badgeRect, palette.Muted, Flags | TextFormatFlags.HorizontalCenter);
                 badgeRect = Rectangle.Empty;
             }
             else
             {
                 Color back = DeckAgendaStyle.BadgeColor(status, palette.Accent);
                 Theme.FillRounded(g, badgeRect, bh / 2, back, back);
-                TextRenderer.DrawText(g, badge, Theme.Small, badgeRect, DeckLook.IsLight(back) ? Color.Black : Color.White, Flags | TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, badge, titleFont, badgeRect, DeckLook.IsLight(back) ? Color.Black : Color.White, Flags | TextFormatFlags.HorizontalCenter);
             }
             int limit = (none ? right - bw : badgeRect.Left) - 8;
             int x = Pad;
             string title = "Meeting controls";
-            int titleW = TextRenderer.MeasureText(g, title, Theme.SmallStrong, new Size(400, HeaderH), Flags).Width;
-            TextRenderer.DrawText(g, title, Theme.SmallStrong, new Rectangle(x, 0, titleW, HeaderH), palette.Text, Flags);
+            int titleW = TextRenderer.MeasureText(g, title, titleStrong, new Size(400, HeaderH), Flags).Width;
+            TextRenderer.DrawText(g, title, titleStrong, new Rectangle(x, 0, titleW, HeaderH), palette.Text, Flags);
             x += titleW + 14;
             var extras = new List<string>();
             // A message (or "all hidden") takes the place of the date, time and weather for a few seconds.
             string line = AppSettings.DeckCollapsed ? null : note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Meeting Controls)." : null);
             if (line != null)
             {
-                TextRenderer.DrawText(g, line, Theme.Small, new Rectangle(x, 0, Math.Max(10, limit - x), HeaderH),
+                TextRenderer.DrawText(g, line, titleFont, new Rectangle(x, 0, Math.Max(10, limit - x), HeaderH),
                     note != null ? Theme.Red : palette.Muted, Flags | TextFormatFlags.EndEllipsis);
                 return;
             }
@@ -2058,26 +2165,26 @@ namespace Krabbz.Blynclight
             var now = DateTime.Now;
             var culture = System.Globalization.CultureInfo.CurrentCulture;
             string weather = AppSettings.DeckWeather && weatherText.Length > 0 ? weatherText : null;
-            int weatherW = weather == null ? 0 : TextRenderer.MeasureText(g, weather, Theme.Small, new Size(400, HeaderH), Flags).Width;
+            int weatherW = weather == null ? 0 : TextRenderer.MeasureText(g, weather, titleFont, new Size(400, HeaderH), Flags).Width;
             if (AppSettings.DeckClock)
             {
                 string[] clocks = { DeckHeader.Clock(now, culture), DeckHeader.ClockShort(now, culture), DeckHeader.ClockTime(now, culture) };
                 var widths = new int[clocks.Length];
-                for (int i = 0; i < clocks.Length; i++) widths[i] = TextRenderer.MeasureText(g, clocks[i], Theme.Small, new Size(400, HeaderH), Flags).Width;
+                for (int i = 0; i < clocks.Length; i++) widths[i] = TextRenderer.MeasureText(g, clocks[i], titleFont, new Size(400, HeaderH), Flags).Width;
                 int pick = DeckHeader.PickClock(widths, weatherW, 14, limit - x);
                 if (pick >= 0)
                 {
-                    TextRenderer.DrawText(g, clocks[pick], Theme.Small, new Rectangle(x, 0, widths[pick], HeaderH), palette.Text, Flags);
+                    TextRenderer.DrawText(g, clocks[pick], titleFont, new Rectangle(x, 0, widths[pick], HeaderH), palette.Text, Flags);
                     x += widths[pick] + 14;
                 }
                 else if (weather == null || weatherW > limit - x)   // not even the time and the weather fit: the time alone
                 {
-                    if (widths[2] <= limit - x) TextRenderer.DrawText(g, clocks[2], Theme.Small, new Rectangle(x, 0, widths[2], HeaderH), palette.Text, Flags);
+                    if (widths[2] <= limit - x) TextRenderer.DrawText(g, clocks[2], titleFont, new Rectangle(x, 0, widths[2], HeaderH), palette.Text, Flags);
                     weather = null;
                 }
             }
             if (weather != null && x + weatherW <= limit)
-                TextRenderer.DrawText(g, weather, Theme.Small, new Rectangle(x, 0, weatherW, HeaderH), palette.Text, Flags);
+                TextRenderer.DrawText(g, weather, titleFont, new Rectangle(x, 0, weatherW, HeaderH), palette.Text, Flags);
         }
 
         void ToggleCollapsed()
@@ -2131,6 +2238,7 @@ namespace Krabbz.Blynclight
             if (index < 0 || index >= items.Count) return;
             var item = items[index];
             var menu = new ContextMenuStrip();
+            ScaleMenu(menu);
             menu.Closed += delegate { BeginInvoke((Action)menu.Dispose); };
             if (item.Plus) menu.Items.Add("Add a button...", null, delegate { OpenDeckSettings(); });
             else
@@ -2156,7 +2264,7 @@ namespace Krabbz.Blynclight
                 if (i != from && tiles[i].RectangleToScreen(tiles[i].ClientRectangle).Contains(screen)) { MoveItem(from, i - from); return; }
         }
 
-        const int CornerRadius = 8;
+        int CornerRadius { get { return DeckDpi.U(8); } }
         bool windowsRounds;   // Windows 11 rounds the window itself (smooth); otherwise we cut the corners
 
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -2175,6 +2283,8 @@ namespace Krabbz.Blynclight
                 windowsRounds = set == 0 && DwmGetWindowAttribute(Handle, 33, out back, 4) == 0 && back == 2;
             }
             catch (Exception) { windowsRounds = false; }   // Windows 10: no such setting
+            // The screen's scale is known only now the window exists: lay out again if it isn't what we built for.
+            if (Math.Abs(DeckDpi.ForWindow(Handle) - DeckDpi.Factor) > 0.01f) Program.Guard("Meeting controls scale", RebuildNow);
             RoundCorners();
         }
 
@@ -2237,10 +2347,31 @@ namespace Krabbz.Blynclight
             RoundCorners();   // moving between screens can change the scaling
         }
 
+        const int WmDpiChanged = 0x02E0;
+
+        // Moved to a screen with another scale: take Windows' suggested place and size, then lay everything out again.
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WmDpiChanged && DeckDpi.Override == 0)
+            {
+                base.WndProc(ref m);
+                try
+                {
+                    var suggested = (WinRect)System.Runtime.InteropServices.Marshal.PtrToStructure(m.LParam, typeof(WinRect));
+                    Location = new Point(suggested.Left, suggested.Top);
+                }
+                catch (Exception ex) { Program.LogError("Meeting controls scale change", ex); }
+                Program.Guard("Meeting controls scale change", RebuildNow);
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
         void PlaceGrip()
         {
             grip.Visible = !AppSettings.DeckCollapsed;
-            grip.Location = new Point(ClientSize.Width - grip.Width - 4, ClientSize.Height - grip.Height - 5);   // clear of the rounded corner
+            grip.Size = new Size(DeckDpi.U(12), DeckDpi.U(12));
+            grip.Location = new Point(ClientSize.Width - grip.Width - DeckDpi.U(4), ClientSize.Height - grip.Height - DeckDpi.U(5));   // clear of the rounded corner
             grip.BringToFront();
         }
 
@@ -2270,6 +2401,7 @@ namespace Krabbz.Blynclight
         void ShowDeckMenu(Point screen)
         {
             var menu = new ContextMenuStrip();
+            ScaleMenu(menu);
             menu.Closed += delegate { BeginInvoke((Action)menu.Dispose); };
             AddDeckItems(menu);
             menu.Show(screen);
@@ -2289,9 +2421,15 @@ namespace Krabbz.Blynclight
             menu.Items.Add("Hide the deck", null, delegate { Close(); });
         }
 
+        // Menus made while the deck is per-monitor aware aren't stretched by Windows, so their text is sized here.
+        static void ScaleMenu(ContextMenuStrip menu)
+        {
+            if (DeckDpi.Factor > 1.01f) menu.Font = new Font(menu.Font.FontFamily, menu.Font.Size * DeckDpi.Factor, menu.Font.Style);
+        }
+
         static void OpenDeckSettings()
         {
-            if (MeetingDeck.OpenSettings != null) MeetingDeck.OpenSettings();
+            if (MeetingDeck.OpenSettings != null) MeetingDeck.Outside(MeetingDeck.OpenSettings);
         }
 
         // Moves a button one place among the ones showing.
@@ -2390,7 +2528,7 @@ namespace Krabbz.Blynclight
             if (e.Button == MouseButtons.Right) ShowDeckMenu(PointToScreen(e.Location));
             else if (e.Button == MouseButtons.Left && e.Y < HeaderH && badgeRect.Contains(e.Location)) Program.Guard("Meeting controls", BadgeClicked);
             else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && toggleRect.Contains(e.Location)) ToggleShowDuringMeetings();
-            else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && FooterRect.Contains(e.Location)) { if (MeetingDeck.OpenMain != null) MeetingDeck.OpenMain(); }
+            else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && FooterRect.Contains(e.Location)) { if (MeetingDeck.OpenMain != null) MeetingDeck.Outside(MeetingDeck.OpenMain); }
             else if (e.Button == MouseButtons.Left && e.Y < HeaderH)
             {
                 DeckNative.ReleaseCapture();
@@ -2780,6 +2918,23 @@ namespace Krabbz.Blynclight
         public static Func<TeamsPresence> GetPresence;
         public static Action OpenSettings, GrantCalendar, OpenMain, ModeChanged;
 
+        // Runs something that opens another window of the program (Settings, the main window) as DPI-unaware, like the rest
+        // of the program, even when called from the deck's per-monitor aware window.
+        public static void Outside(Action action)
+        {
+            if (action == null) return;
+            using (DeckDpi.Unaware()) action();
+        }
+
+        // The main window's bounds are in the program's own (unaware) units: Windows' real pixels = those x the system scale.
+        static Rectangle? Physical(Rectangle? near)
+        {
+            if (!near.HasValue) return null;
+            float f = DeckDpi.SystemFactor;
+            var r = near.Value;
+            return new Rectangle((int)Math.Round(r.X * f), (int)Math.Round(r.Y * f), (int)Math.Round(r.Width * f), (int)Math.Round(r.Height * f));
+        }
+
         public static bool IsOpen { get { return form != null && !form.IsDisposed && form.Visible; } }
 
         // The deck window, or null (for the build's smoke test).
@@ -2789,26 +2944,33 @@ namespace Krabbz.Blynclight
         public static void Open(Rectangle? near)
         {
             if (IsOpen) return;
-            if (form == null || form.IsDisposed) form = new MeetingDeckForm();
-            form.ShowAtSavedPosition(near);
+            using (DeckDpi.PerMonitor())
+            {
+                if (form == null || form.IsDisposed) form = new MeetingDeckForm();
+                form.ShowAtSavedPosition(Physical(near));
+            }
         }
 
         // Picks up changed settings (theme, hidden buttons, custom buttons) if the deck is showing.
         public static void Reload()
         {
-            if (IsOpen) form.Rebuild();
+            if (IsOpen) form.Rebuild();   // Rebuild switches to per-monitor itself
         }
 
         // Show Now: opens the deck, or if it is already open brings it back into view (even from off screen).
         public static void ShowNow(Rectangle? near)
         {
-            if (form == null || form.IsDisposed) form = new MeetingDeckForm();
-            form.ShowAndRaise(near);
+            using (DeckDpi.PerMonitor())
+            {
+                if (form == null || form.IsDisposed) form = new MeetingDeckForm();
+                form.ShowAndRaise(Physical(near));
+            }
         }
 
         public static void CloseDeck()
         {
-            if (form != null && !form.IsDisposed) form.Close();
+            using (DeckDpi.PerMonitor())
+                if (form != null && !form.IsDisposed) form.Close();
             form = null;
         }
     }

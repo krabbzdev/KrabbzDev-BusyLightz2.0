@@ -235,17 +235,23 @@ namespace Krabbz.Blynclight
             get { return CustomButton.Deserialize(GetString("DeckCustomButtons")); }
             set { SetString("DeckCustomButtons", CustomButton.Serialize(value)); }
         }
-        // Where the user left the deck, "x,y", or null if never moved.
+        // Where the user left the deck, "x,y,p" in real screen pixels (older versions saved "x,y" in the stretched units
+        // Windows showed the program in), or null if never moved.
         public static Point? DeckPosition
         {
             get
             {
                 string[] parts = (GetString("DeckPosition") ?? "").Split(',');
                 int x, y;
-                if (parts.Length == 2 && int.TryParse(parts[0], out x) && int.TryParse(parts[1], out y)) return new Point(x, y);
+                if ((parts.Length == 2 || parts.Length == 3) && int.TryParse(parts[0], out x) && int.TryParse(parts[1], out y)) return new Point(x, y);
                 return null;
             }
-            set { SetString("DeckPosition", value.HasValue ? value.Value.X + "," + value.Value.Y : ""); }
+            set { SetString("DeckPosition", value.HasValue ? value.Value.X + "," + value.Value.Y + ",p" : ""); }
+        }
+        // False for a position an older version saved.
+        public static bool DeckPositionIsPhysical
+        {
+            get { return (GetString("DeckPosition") ?? "").Split(',').Length == 3; }
         }
         // Light brightness, in percent: 5 to 100.
         public const int MinBrightness = 5;
