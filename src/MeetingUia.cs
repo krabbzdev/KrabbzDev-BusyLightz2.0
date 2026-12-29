@@ -281,14 +281,18 @@ namespace Krabbz.Blynclight
             bool pressed = Press(button);
             LogPressed(button, label);
             Thread.Sleep(450);
-            // Teams closes the menu when it takes a reaction. Still showing: the press did nothing, so try a real click once.
-            if (FindByIdOrName(hwnd, reaction, true) != null)
+            bool stillOpen = FindByIdOrName(hwnd, reaction, true) != null;
+            if (pressed)
             {
-                bool clicked = MouseClick(FindByIdOrName(hwnd, reaction, true));
-                Program.LogEvent("Teams " + label + " menu still open after pressing (" + (pressed ? "pressed" : "press failed") + "), real click " + (clicked ? "sent" : "not possible"));
-                Thread.Sleep(400);
-                if (FindByIdOrName(hwnd, reaction, true) != null) { CloseMenu(opener); return clicked || pressed ? "Pressed " + label + " but Teams left its menu open." : "Couldn't press " + label + "."; }
+                // Teams may keep the menu open after a reaction on purpose, so "still open" is not proof the press failed: a
+                // second click here could send the reaction twice. Report it in the log only.
+                if (stillOpen) Program.LogEvent("Teams " + label + " pressed; its menu is still open (left as it is)");
+                return null;
             }
+            // The press itself failed (no pattern did anything): one real click is the last resort.
+            bool clicked = MouseClick(button);
+            Program.LogEvent("Teams " + label + " could not be pressed through UI Automation, real click " + (clicked ? "sent" : "not possible"));
+            if (!clicked) { CloseMenu(opener); return "Found " + label + " but couldn't press it."; }
             return null;
         }
 
