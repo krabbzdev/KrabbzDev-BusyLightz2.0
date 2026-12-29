@@ -80,7 +80,13 @@ jobs:
               "/reference:$wpf\UIAutomationClient.dll" "/reference:$wpf\UIAutomationTypes.dll" "/reference:$wpf\WindowsBase.dll" `
               $files tests\DeckSmoke.cs
           if ($LASTEXITCODE -ne 0) { throw 'The smoke test did not compile.' }
-          $p = Start-Process -FilePath .\tests\DeckSmoke.exe -ArgumentList 'tests\out' -PassThru -Wait
+          # A hang must not hold the build for hours: stop the test after 4 minutes and show how far it got.
+          $p = Start-Process -FilePath .\tests\DeckSmoke.exe -ArgumentList 'tests\out' -PassThru
+          if (-not $p.WaitForExit(240000)) {
+              Stop-Process -Id $p.Id -Force
+              Get-Content tests\out\smoke.txt
+              throw 'The deck smoke test hung (stopped after 4 minutes). The last line above is how far it got.'
+          }
           Get-Content tests\out\smoke.txt
           if ($p.ExitCode -ne 0) { throw 'The deck smoke test failed.' }
 
