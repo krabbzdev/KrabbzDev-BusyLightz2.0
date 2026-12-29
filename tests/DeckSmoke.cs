@@ -94,6 +94,7 @@ static class DeckSmoke
         AppSettings.DeckOrderSaved = "";
         AppSettings.DeckCollapsed = false;
         DeckDpi.Override = 0;
+        AppSettings.DeckPosition = null;   // a position left by the tests above would put the bigger window partly off the screen
         MeetingDeck.ShowNow(null);
         Pump(800);
         var one = MeetingDeck.Current;
@@ -105,6 +106,7 @@ static class DeckSmoke
         DeckDpi.Override = dpi;
         try
         {
+            AppSettings.DeckPosition = null;
             MeetingDeck.ShowNow(null);
             Pump(1200);
             var deck = MeetingDeck.Current;
