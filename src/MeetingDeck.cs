@@ -2624,9 +2624,12 @@ namespace Krabbz.Blynclight
             int limit = (none ? right - bw : badgeRect.Left) - 8;
             int x = Pad;
             string title = "Meeting controls";
-            int titleW = DeckText.Measure(g, title, titleStrong, new Size(400, rowH), Flags).Width;
-            DeckText.Draw(g, title, titleStrong, new Rectangle(x, top, titleW, rowH), palette.Text, Flags);
-            x += titleW + 14;
+            if (!bar)
+            {
+                int titleW = DeckText.Measure(g, title, titleStrong, new Size(400, rowH), Flags).Width;
+                DeckText.Draw(g, title, titleStrong, new Rectangle(x, top, titleW, rowH), palette.Text, Flags);
+                x += titleW + 14;
+            }
             var extras = new List<string>();
             // A message (or "all hidden") takes the place of the date, time and weather for a few seconds.
             string line = AppSettings.DeckCollapsed ? null : note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Meeting Controls)." : null);
