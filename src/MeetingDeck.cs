@@ -63,7 +63,7 @@ namespace Krabbz.Blynclight
         public static readonly DeckAction[] Reactions =
         {
             new DeckAction { Id = "react-like", Icon = "\U0001F44D", Label = "Like", ReturnFocus = true, TeamsReaction = "like-button|Like|Thumbs up|Thumb up" },
-            new DeckAction { Id = "react-love", Icon = "\u2764", Label = "Heart", ReturnFocus = true, TeamsReaction = "heart-button|love-button|Heart|Love" },
+            new DeckAction { Id = "react-love", Icon = "\u2764", Label = "Heart", ReturnFocus = true, TeamsReaction = "heart-button|love-button|between:like-button:applause-button" },
             new DeckAction { Id = "react-applause", Icon = "\U0001F44F", Label = "Applause", ReturnFocus = true, TeamsReaction = "applause-button|Applause|Clap" },
             new DeckAction { Id = "react-laugh", Icon = "\U0001F602", Label = "Laugh", ReturnFocus = true, TeamsReaction = "laugh-button|Laugh" },
         };
@@ -677,8 +677,25 @@ namespace Krabbz.Blynclight
                             g.FillPath(shine, path);
                         using (var rim = new Pen(on ? p.Accent : Color.FromArgb(170, 0, 0, 0), on ? 1.5f : 1.2f)) g.DrawPath(rim, path);
                     }
-                    DeckFont.Draw(g, Quad[i].Icon, small, body, text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    if (Quad[i].Id == "react-love") DrawHeart(g, body, text);   // drawn, not typed: the font's heart comes out striped
+                    else DeckFont.Draw(g, Quad[i].Icon, small, body, text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
+        }
+
+        // A clean heart outline in the key's text colour, the same weight as the other reaction icons.
+        void DrawHeart(Graphics g, Rectangle body, Color color)
+        {
+            float size = Math.Min(body.Width, body.Height) * 0.5f;
+            float cx = body.X + body.Width / 2f, cy = body.Y + body.Height / 2f + size * 0.02f;
+            using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+            using (var pen = new Pen(color, Math.Max(1.6f, 1.7f * Scale)) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round })
+            {
+                var bottom = new PointF(cx, cy + size * 0.5f);
+                path.AddBezier(bottom, new PointF(cx - size * 0.62f, cy + size * 0.12f), new PointF(cx - size * 0.62f, cy - size * 0.5f), new PointF(cx, cy - size * 0.2f));
+                path.AddBezier(new PointF(cx, cy - size * 0.2f), new PointF(cx + size * 0.62f, cy - size * 0.5f), new PointF(cx + size * 0.62f, cy + size * 0.12f), bottom);
+                path.CloseFigure();
+                g.DrawPath(pen, path);
+            }
         }
 
         // A raised key: a lit edge when a state colours it, a soft top-to-bottom shine, a dark rim, and it sinks a pixel when pressed.

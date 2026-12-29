@@ -240,8 +240,43 @@ namespace Krabbz.Blynclight
                     if (byName == null && ButtonName.MatchesAny(name, wants, true)) byName = set[i];
                 }
                 if (byName != null) return byName;
+                foreach (string w in list)
+                    if (w.StartsWith("between:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var mid = BetweenNeighbours(set, w);
+                        if (mid != null) return mid;
+                    }
             }
             return null;
+        }
+
+        static string lastBetweenLog = "";
+
+        // "between:a:b": the one button that sits between the buttons with automation ids a and b, when both are found and exactly
+        // one Invoke-able button lies between them (used for Teams' heart, whose own id isn't known). Logs what it picked, once.
+        static AutomationElement BetweenNeighbours(AutomationElementCollection set, string spec)
+        {
+            string[] part = spec.Split(':');
+            if (part.Length != 3) return null;
+            int first = -1, second = -1;
+            for (int i = 0; i < set.Count; i++)
+            {
+                string id;
+                try { id = set[i].Current.AutomationId ?? ""; } catch (ElementNotAvailableException) { continue; }
+                if (id.Equals(part[1], StringComparison.OrdinalIgnoreCase)) first = i;
+                else if (id.Equals(part[2], StringComparison.OrdinalIgnoreCase)) second = i;
+            }
+            if (first < 0 || second < 0 || second - first != 2) return null;
+            var mid = set[first + 1];
+            try
+            {
+                object pattern;
+                if (!mid.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) return null;
+                string line = "name '" + mid.Current.Name + "', id '" + mid.Current.AutomationId + "', type " + mid.Current.ControlType.ProgrammaticName;
+                if (line != lastBetweenLog) { lastBetweenLog = line; Program.LogEvent("Teams reaction found between " + part[1] + " and " + part[2] + ": " + line); }
+                return mid;
+            }
+            catch (Exception) { return null; }
         }
 
         static AutomationElement WaitFor(IntPtr hwnd, string wants, int waitMs, bool wholeProcess)
