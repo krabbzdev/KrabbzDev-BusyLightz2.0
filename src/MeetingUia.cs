@@ -97,8 +97,33 @@ namespace Krabbz.Blynclight
                     if (lower.StartsWith(word)) { on = ToggleOf(found[i]); break; }
                 result.Add(new UiaButton(name, on));
                 if (lower.StartsWith("react")) LogReactProps(found[i]);
+                else if (lower.StartsWith("chat") || lower.StartsWith("people") || lower.StartsWith("participants") || lower.StartsWith("roster")) LogPanelProps(found[i]);
             }
             return result;
+        }
+
+        static readonly Dictionary<string, string> lastPanelProps = new Dictionary<string, string>();
+
+        // For finding out how Teams shows that the Chat or People panel is open: logs, only when it changes, the pattern states and
+        // class of that one toolbar button (no meeting text, no people).
+        static void LogPanelProps(AutomationElement e)
+        {
+            try
+            {
+                var c = e.Current;
+                string id = c.AutomationId ?? "";
+                string line = "name '" + SafeName(c.Name) + "', id '" + (id.Length > 40 ? id.Substring(0, 40) : id) + "', class '" + c.ClassName + "', " + PatternsOf(e);
+                object p;
+                if (e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) line += ", toggle " + ((TogglePattern)p).Current.ToggleState;
+                if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) line += ", expand " + ((ExpandCollapsePattern)p).Current.ExpandCollapseState;
+                if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) line += ", selected " + ((SelectionItemPattern)p).Current.IsSelected;
+                line += ", help " + (c.HelpText ?? "").Length + " chars, status '" + SafeName(c.ItemStatus) + "'";
+                string last;
+                if (lastPanelProps.TryGetValue(id, out last) && last == line) return;
+                lastPanelProps[id] = line;
+                Program.LogEvent("Teams panel button reads: " + line);
+            }
+            catch (Exception) { }
         }
 
         static string lastReactProps = "";
