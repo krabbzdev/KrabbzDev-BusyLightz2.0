@@ -61,6 +61,7 @@ namespace Krabbz.Blynclight
         // The four reactions the Thumbs Up key splits into during a Teams meeting (Zoom keeps its single key).
         // The four-key split in Teams and the Hand key's raised look (from the deck's own presses); approved 2026-12-29.
         public static bool QuadOn = true;
+        public static bool HiddenOn = false;   // the crossed-out Chat / People keys wait for Charles's yes
         public static readonly DeckAction[] Reactions =
         {
             new DeckAction { Id = "react-like", Glyph = "like", Icon = "\U0001F44D", Label = "Like", ReturnFocus = true, TeamsReaction = "like-button" },
@@ -2060,7 +2061,7 @@ namespace Krabbz.Blynclight
                 string glyph = items[i].Action != null && items[i].Icon == items[i].Action.Icon ? TeamsIcons.For(items[i].Action.Id, status.IndexOf("Zoom", StringComparison.OrdinalIgnoreCase) >= 0, state) : null;
                 if (tile.Glyph != glyph) { tile.Glyph = glyph; tile.Invalidate(); }
                 // Chat and People are toggles: while the panel is known to be hidden, a dimmer key with the icon crossed out.
-                bool panelHidden = glyph != null && state != null && ((items[i].Action.Id == "chat" && state.ChatOpen == false) || (items[i].Action.Id == "people" && state.PeopleOpen == false));
+                bool panelHidden = DeckAction.HiddenOn && glyph != null && state != null && ((items[i].Action.Id == "chat" && state.ChatOpen == false) || (items[i].Action.Id == "people" && state.PeopleOpen == false));
                 if (tile.Hidden != panelHidden) { tile.Hidden = panelHidden; tile.Invalidate(); }
                 bool stateOn = AppSettings.DeckStateColors && (items[i].Style == null || !items[i].Style.NoState);
                 bool lit = DeckLook.Resolve(items[i].Id, state, items[i].Style, AppSettings.DeckStateColors, out fill, out label);

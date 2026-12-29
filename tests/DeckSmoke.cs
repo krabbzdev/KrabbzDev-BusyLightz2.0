@@ -61,6 +61,7 @@ static class DeckSmoke
         bool darkBefore = AppSettings.DarkMode;
         AppSettings.DarkMode = true;
         AppSettings.DeckSize = 120;
+        DeckAction.HiddenOn = true;
         try
         {
             AppSettings.DeckPosition = null;
@@ -90,7 +91,7 @@ static class DeckSmoke
             MeetingDeck.CloseDeck();
             Pump(300);
         }
-        finally { AppSettings.DarkMode = darkBefore; AppSettings.DeckSize = DeckLayout.DefaultSize; }
+        finally { DeckAction.HiddenOn = false; AppSettings.DarkMode = darkBefore; AppSettings.DeckSize = DeckLayout.DefaultSize; }
     }
 
     static void Details(string outDir)
