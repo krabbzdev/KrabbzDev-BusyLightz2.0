@@ -447,14 +447,14 @@ namespace Krabbz.Blynclight
     // one sheet of 4 x 4 pictures of 192 pixels, built into the program as the resource teams-icons.png.
     static class TeamsIcons
     {
-        static readonly string[] Names = { "chat", "person", "mic", "micoff", "video", "videooff", "share", "share_f", "hand", "hand_f", "leave", "like", "heart", "clap", "laugh", "people", "comment", "tears", "heartred" };
+        static readonly string[] Names = { "chat", "person", "mic", "micoff", "video", "videooff", "share", "share_f", "hand", "hand_f", "leave", "like", "heart", "clap", "laugh", "people", "comment", "tears", "heartred", "zmic", "zvideo", "zshare", "zshare_f", "zlike", "zclap" };
         const int Cell = 192;
         static Bitmap sheet;
         static bool tried;
         static readonly Dictionary<string, Bitmap> cells = new Dictionary<string, Bitmap>();
 
         // Pictures that keep their own colours; the others are single-colour and take the key's text colour.
-        static bool Coloured(string name) { return name == "leave" || name == "like" || name == "heart" || name == "clap" || name == "laugh" || name == "tears" || name == "heartred" || name == "zend"; }
+        static bool Coloured(string name) { return name == "leave" || name == "like" || name == "heart" || name == "clap" || name == "laugh" || name == "tears" || name == "heartred" || name == "zend" || name == "zlike" || name == "zclap"; }
 
         public static bool Has(string name) { return name == "zend" || Get(name) != null; }
 
@@ -524,15 +524,16 @@ namespace Krabbz.Blynclight
             float cx = box.X + box.Width / 2f, cy = box.Y + box.Height / 2f, r = side * 0.46f, k = r * 0.4142f;
             var pts = new[] { new PointF(cx - k, cy - r), new PointF(cx + k, cy - r), new PointF(cx + r, cy - k), new PointF(cx + r, cy + k),
                 new PointF(cx + k, cy + r), new PointF(cx - k, cy + r), new PointF(cx - r, cy + k), new PointF(cx - r, cy - k) };
-            var red = Color.FromArgb(255, 106, 122);
+            var red = Color.FromArgb(238, 52, 70);
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             float width = Math.Max(2f, side * 0.075f);
-            using (var pen = new Pen(red, width) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round, StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
-            {
+            using (var pen = new Pen(red, width * 1.25f) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round })
                 g.DrawPolygon(pen, pts);
-                float x = r * 0.42f;
-                g.DrawLine(pen, cx - x, cy - x, cx + x, cy + x);
-                g.DrawLine(pen, cx - x, cy + x, cx + x, cy - x);
+            using (var x = new Pen(Color.White, width) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
+            {
+                float d = r * 0.42f;
+                g.DrawLine(x, cx - d, cy - d, cx + d, cy + d);
+                g.DrawLine(x, cx - d, cy + d, cx + d, cy - d);
             }
         }
 
@@ -561,10 +562,10 @@ namespace Krabbz.Blynclight
                 if (!DeckAction.ZoomLookOn) return null;
                 switch (actionId)
                 {
-                    case "mute": return st != null && st.Muted == true ? "mic/" : "mic";
-                    case "cam": return st != null && st.CameraOn == false ? "video/" : "video";
+                    case "mute": return st != null && st.Muted == true ? "zmic/" : "zmic";
+                    case "cam": return st != null && st.CameraOn == false ? "zvideo/" : "zvideo";
                     case "hand": return st != null && st.HandUp == true ? "hand_f" : "hand";
-                    case "share": return st != null && st.Sharing == true ? "share_f" : "share";
+                    case "share": return st != null && st.Sharing == true ? "zshare_f" : "zshare";
                     case "chat": return "comment";
                     case "people": return "people";
                     case "leave": return "zend";
@@ -715,6 +716,7 @@ namespace Krabbz.Blynclight
         public bool Armed;         // Leave, waiting for its second click
         public Action<MouseEventArgs> RightClicked;
         public bool Keypad;             // the keypad look: raised square keys
+        public bool SlashRising;        // Zoom's slash goes from lower left to upper right
         public bool Hidden;             // Chat / People while that panel is hidden: dimmer key, icon crossed out
         public string Glyph;            // a Teams-style icon (see TeamsIcons) drawn instead of the emoji, or null
         public bool QuadZoom;           // the four reaction keys in Zoom's emoji (red heart, laughing face with tears)
@@ -788,7 +790,7 @@ namespace Krabbz.Blynclight
             {
                 var box = new Rectangle(0, top, Width, iconBox);
                 TeamsIcons.Draw(g, Glyph, box, text, fill);
-                if (Hidden) TeamsIcons.DrawSlash(g, box, text, fill);
+                if (Hidden) TeamsIcons.DrawSlash(g, box, text, fill, SlashRising);
             }
             else DeckFont.Draw(g, Armed ? "\u26A0" : DeckIcon.IsPicture(Icon) ? "\u2B50" : Icon, iconFont, new Rectangle(0, top, Width, iconBox), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
@@ -831,7 +833,7 @@ namespace Krabbz.Blynclight
                             g.FillPath(shine, path);
                         using (var rim = new Pen(on ? p.Accent : Color.FromArgb(170, 0, 0, 0), on ? 1.5f : 1.2f)) g.DrawPath(rim, path);
                     }
-                    string glyph = QuadZoom ? (Quad[i].Glyph == "heart" ? "heartred" : Quad[i].Glyph == "laugh" ? "tears" : Quad[i].Glyph) : Quad[i].Glyph;
+                    string glyph = QuadZoom ? (Quad[i].Glyph == "heart" ? "heartred" : Quad[i].Glyph == "laugh" ? "tears" : Quad[i].Glyph == "like" ? "zlike" : Quad[i].Glyph == "clap" ? "zclap" : Quad[i].Glyph) : Quad[i].Glyph;
                     if (glyph != null && TeamsIcons.Has(glyph))
                     {
                         int side = (int)(Math.Min(body.Width, body.Height) * 0.66f);
@@ -2116,6 +2118,7 @@ namespace Krabbz.Blynclight
                 // Chat and People are toggles: while the panel is known to be hidden, a dimmer key with the icon crossed out.
                 bool panelHidden = DeckAction.HiddenOn && glyph != null && state != null && ((items[i].Action.Id == "chat" && state.ChatOpen == false) || (items[i].Action.Id == "people" && state.PeopleOpen == false));
                 if (tile.Hidden != panelHidden) { tile.Hidden = panelHidden; tile.Invalidate(); }
+                if (tile.SlashRising != inZoom) { tile.SlashRising = inZoom; tile.Invalidate(); }
                 bool stateOn = AppSettings.DeckStateColors && (items[i].Style == null || !items[i].Style.NoState);
                 bool lit = DeckLook.Resolve(items[i].Id, state, items[i].Style, AppSettings.DeckStateColors, out fill, out label);
                 string off = lit || !stateOn ? null : DeckLook.OffLabel(items[i].Id, state);
