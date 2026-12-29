@@ -345,6 +345,7 @@ namespace Krabbz.Blynclight
         public static string React(IntPtr hwnd, string reaction, out bool menuOpen)
         {
             menuOpen = false;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             string label = reaction.Split('|')[reaction.Split('|').Length > 1 ? 1 : 0];
             AutomationElement opener = null;
             var button = FindByIdOrName(hwnd, reaction, false);
@@ -361,28 +362,26 @@ namespace Krabbz.Blynclight
                 opener = react;
                 button = WaitFor(hwnd, reaction, 2500, true);
                 if (button == null) { LogSeen(hwnd, reaction, 1); CloseMenu(opener); return "Opened React but couldn't find " + label + " in it."; }
-                // Teams ignores a press that lands while the menu is still opening: wait until the button is enabled, on screen and
-                // has stopped moving, then a safe margin more.
-                var timer = System.Diagnostics.Stopwatch.StartNew();
-                bool settled = WaitSettled(button);
-                Thread.Sleep(350);
-                Program.LogEvent("Teams " + label + " ready after " + timer.ElapsedMilliseconds + " ms (settled " + (settled ? "yes" : "no, gave up waiting") + ")");
+                Thread.Sleep(200);   // let the menu finish opening before pressing (what 2.50.27 did, and it worked)
+                Program.LogEvent("Teams " + label + " menu open and button found after " + clock.ElapsedMilliseconds + " ms");
             }
             Diagnose(button, label, "before press");
             bool pressed = Press(button);
             LogPressed(button, label);
+            Program.LogEvent("Teams " + label + " pressed at " + clock.ElapsedMilliseconds + " ms");
             if (pressed)
             {
-                // Teams closes the menu when it takes a reaction. If the button is still showing after that, the press was ignored:
-                // press once more (never a click, never more than twice).
-                bool gone = WaitGone(hwnd, reaction, 1400);
+                // Teams closes the menu once it takes the reaction, so watch for that (it ends the wait early). If the button is
+                // still showing after 1.2 s, do what 2.50.27 did and which worked: one real click, never more.
+                bool gone = WaitGone(hwnd, reaction, 1200);
+                Program.LogEvent("Teams " + label + " menu " + (gone ? "closed" : "still open") + " at " + clock.ElapsedMilliseconds + " ms");
                 if (!gone)
                 {
-                    Program.LogEvent("Teams " + label + " menu still open 1.4 s after the press; pressing once more");
-                    var again = FindByIdOrName(hwnd, reaction, true);
-                    if (again != null) { WaitSettled(again); Press(again); gone = WaitGone(hwnd, reaction, 1400); }
+                    bool clicked = MouseClick(button);
+                    Program.LogEvent("Teams " + label + " real click " + (clicked ? "sent" : "not possible") + " at " + clock.ElapsedMilliseconds + " ms");
+                    if (clicked) gone = WaitGone(hwnd, reaction, 1000);
+                    if (!gone) { menuOpen = true; Program.LogEvent("Teams " + label + " menu still open at " + clock.ElapsedMilliseconds + " ms, the deck will close it"); }
                 }
-                if (!gone) { menuOpen = true; Program.LogEvent("Teams " + label + " menu is still open after two presses, the deck will close it"); }
                 return null;
             }
             // The press itself failed (no pattern did anything): one real click is the last resort.
