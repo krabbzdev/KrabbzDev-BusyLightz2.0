@@ -620,7 +620,9 @@ namespace Krabbz.Blynclight
             };
             refresh.Tick += delegate { RefreshTeams(); RefreshDevices(); RefreshMeetings(); };
             Shown += delegate { RefreshTeams(); RefreshMeetings(); refresh.Start(); };
-            FormClosed += delegate { refresh.Dispose(); };
+            var wheel = new WheelToPage();
+            Shown += delegate { Application.AddMessageFilter(wheel); };
+            FormClosed += delegate { Application.RemoveMessageFilter(wheel); refresh.Dispose(); };
         }
 
         readonly K2Picture k2Picture = new K2Picture();
@@ -1970,6 +1972,38 @@ namespace Krabbz.Blynclight
             using (var pen = new Pen(color, 1.3f)) g.DrawEllipse(pen, circle);
             TextRenderer.DrawText(g, "i", Letter, new Rectangle(0, 0, Width, Height - 1), color,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+    }
+
+    // The mouse wheel over a list or a closed drop-down scrolls the page instead of being swallowed by it (a list with
+    // nothing to scroll, or a drop-down, otherwise stops the page scrolling whenever the pointer is over it).
+    class WheelToPage : IMessageFilter
+    {
+        const int WM_MOUSEWHEEL = 0x020A;
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr WindowFromPoint(System.Drawing.Point p);
+
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg != WM_MOUSEWHEEL) return false;
+            try
+            {
+                var over = Control.FromHandle(WindowFromPoint(Cursor.Position));
+                if (over == null || over is ModernSlider) return false;
+                var combo = over as ComboBox;
+                if (combo != null && combo.DroppedDown) return false;
+                var list = over as ListBox;
+                if (list != null && list.Items.Count * list.ItemHeight > list.ClientSize.Height) return false;   // it can scroll itself
+                if (!(over is ListBox) && !(over is ComboBox)) return false;   // everything else already passes the wheel up
+                SettingsPage page = null;
+                for (var c = over.Parent; c != null && page == null; c = c.Parent) page = c as SettingsPage;
+                if (page == null || !page.Visible) return false;
+                int delta = (short)(((long)m.WParam >> 16) & 0xFFFF);
+                int step = Math.Max(20, page.VerticalScroll.SmallChange) * 3 * Math.Sign(delta);
+                page.AutoScrollPosition = new System.Drawing.Point(-page.AutoScrollPosition.X, -page.AutoScrollPosition.Y - step);
+                page.Invalidate();
+                return true;
+            }
+            catch (Exception ex) { Program.LogError("Settings wheel", ex); return false; }
         }
     }
 
