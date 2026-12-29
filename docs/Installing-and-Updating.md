@@ -2,7 +2,7 @@
 
 ## Install
 
-1. **[Download the installer](https://github.com/krabbzdev/KrabbzDev-BusyLightz2.0/releases/latest/download/KrabbzDev-BusyLightz2.0.msi)**. The link always gets the newest version.
+1. **[Download the installer](https://github.com/krabbzdev/KrabbzDev-LightzCameraMute/releases/latest/download/KrabbzDev-BusyLightz2.0.msi)**. The link always gets the newest version.
 2. Run `KrabbzDev-BusyLightz2.0.msi`.
    - **No admin rights needed.** It installs just for you, to `%LOCALAPPDATA%\Programs\Krabbz9999 Blynclight App Control`.
    - **SmartScreen warning:** the installer isn't code-signed yet, so Windows may say *"Windows protected your PC"* or *"unknown publisher"*. Click **More info > Run anyway**.
@@ -21,7 +21,7 @@ The app keeps itself up to date. (Installed for everyone on the PC, a background
 - It checks for a new version on a **Daily check** (the default) or a **Weekly check**, your choice in **Settings > General > How often to check for updates**. If a whole day or week has passed since the last check, it also checks 1 minute after it starts.
 - To check right now, click **Check and install updates** in the tray menu, **Check and install** in Settings > General, or **Check for updates** in the window (bottom line). If there's a newer version, it installs straight away.
 - When there's a new version, the app:
-  1. downloads it from this project's [Releases](https://github.com/krabbzdev/KrabbzDev-BusyLightz2.0/releases) page,
+  1. downloads it from this project's [Releases](https://github.com/krabbzdev/KrabbzDev-LightzCameraMute/releases) page,
   2. checks the download against GitHub's SHA-256 fingerprint and refuses anything that doesn't match,
   3. installs it silently in the background (no installer window, no admin prompt),
   4. reopens itself and shows an *"Updated to version x"* card listing what changed. Click it for the full release notes.
@@ -38,7 +38,7 @@ Your settings stay in `%LOCALAPPDATA%\Krabbz9999 Blynclight` and the registry ke
 
 ## Installing for everyone on a PC (Program Files)
 
-From version 2.27.0 there's also an all-users installer, **BusyLightz-Setup.msi**, which installs to `C:\Program Files\BusyLightz\BusyLightz.exe` for every user on the PC. It needs admin rights. It's published in its own release next to each version, tagged e.g. `v2.27.0-allusers` on the [releases page](https://github.com/krabbzdev/KrabbzDev-BusyLightz2.0/releases).
+From version 2.27.0 there's also an all-users installer, **BusyLightz-Setup.msi**, which installs to `C:\Program Files\BusyLightz\BusyLightz.exe` for every user on the PC. It needs admin rights. It's published in its own release next to each version, tagged e.g. `v2.27.0-allusers` on the [releases page](https://github.com/krabbzdev/KrabbzDev-LightzCameraMute/releases).
 
 - **IT / RMM:** run [`scripts/Install-BusyLightz.ps1`](../scripts/Install-BusyLightz.ps1) as SYSTEM. It always gets the newest version: it finds it on GitHub, downloads its `BusyLightz-Setup.msi`, checks the SHA-256 GitHub recorded, and installs it silently. It does nothing if the newest version is already installed, so it's safe to run on a schedule. Exit code 0 means installed or already up to date, and 3010 means installed but Windows wants a restart.
 

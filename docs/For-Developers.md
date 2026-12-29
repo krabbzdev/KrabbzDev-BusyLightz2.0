@@ -17,7 +17,7 @@ Two MSIs go to `dist\`: `KrabbzDev-BusyLightz2.0-<version>.msi` (installs just f
 | Parameter | Default | Purpose |
 | --- | --- | --- |
 | `-Version` | required | Version shown in the app and used by the installer and updater |
-| `-UpdateRepo` | `krabbzdev/KrabbzDev-BusyLightz2.0` | GitHub repo the app checks for updates; empty disables updates |
+| `-UpdateRepo` | `krabbzdev/KrabbzDev-LightzCameraMute` | GitHub repo the app checks for updates; empty disables updates |
 | `-GraphClientId`, `-GraphTenantId` | ShowTech's registration | Built-in Teams app registration; pass empty strings to build without one |
 | `-Publish` | off | Also publish GitHub release `v<Version>` (the per-user MSI) and `v<Version>-allusers` (the all-users MSI) |
 | `-Notes` | none | Release notes as Markdown list items; the app shows them in its *Updated to version x* card |

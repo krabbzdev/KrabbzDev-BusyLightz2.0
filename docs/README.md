@@ -49,7 +49,7 @@ A small Windows app that controls USB busy lights, so the people around you can 
 
 ## Quick start
 
-1. **[Download the installer](https://github.com/krabbzdev/KrabbzDev-BusyLightz2.0/releases/latest/download/KrabbzDev-BusyLightz2.0.msi)** and run it. It installs just for you, with no admin rights needed. (IT can [install it for everyone on a PC](Installing-and-Updating.md#installing-for-everyone-on-a-pc-program-files) instead.)
+1. **[Download the installer](https://github.com/krabbzdev/KrabbzDev-LightzCameraMute/releases/latest/download/KrabbzDev-BusyLightz2.0.msi)** and run it. It installs just for you, with no admin rights needed. (IT can [install it for everyone on a PC](Installing-and-Updating.md#installing-for-everyone-on-a-pc-program-files) instead.)
 2. The **Setup checklist** opens the first time. Follow it top to bottom:
    - Check your lights are found.
    - Click **Connect** and sign in with your work account. (Meeting alerts ask for calendar access separately, later, in Settings > Meeting Alerts.)

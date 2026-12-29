@@ -42,9 +42,9 @@ And these buttons:
 >
 > — KrabbzDev
 
-## ⬇️ [Download the installer (latest version)](https://github.com/krabbzdev/KrabbzDev-BusyLightz2.0/releases/latest/download/KrabbzDev-BusyLightz2.0.msi)
+## ⬇️ [Download the installer (latest version)](https://github.com/krabbzdev/KrabbzDev-LightzCameraMute/releases/latest/download/KrabbzDev-BusyLightz2.0.msi)
 
-Release notes and older versions: [Releases](https://github.com/krabbzdev/KrabbzDev-BusyLightz2.0/releases)
+Release notes and older versions: [Releases](https://github.com/krabbzdev/KrabbzDev-LightzCameraMute/releases)
 
 If Lightz, Camera, Mute! saves you a few interruptions, you can [buy me a coffee](https://buymeacoffee.com/krabbzdev).
 

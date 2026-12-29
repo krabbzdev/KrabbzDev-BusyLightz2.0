@@ -22,7 +22,7 @@ To read and set Teams status, the app signs users in with a **Microsoft Entra ap
 
 ## Option B: PowerShell script
 
-[`scripts/New-EntraAppRegistration.ps1`](https://github.com/krabbzdev/KrabbzDev-BusyLightz2.0/blob/main/scripts/New-EntraAppRegistration.ps1) does all of the above, or reuses and updates an existing registration, then prints the two IDs.
+[`scripts/New-EntraAppRegistration.ps1`](https://github.com/krabbzdev/KrabbzDev-LightzCameraMute/blob/main/scripts/New-EntraAppRegistration.ps1) does all of the above, or reuses and updates an existing registration, then prints the two IDs.
 
 Needs the Microsoft Graph PowerShell modules (`Microsoft.Graph.Authentication`, `.Applications`, `.Identity.SignIns`) and an account that can create app registrations and grant consent, such as Global Administrator or Cloud Application Administrator. From a folder containing the script:
 

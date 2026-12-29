@@ -10,7 +10,7 @@ Only the newest release gets fixes. The app updates itself, and **Check and inst
 
 ## How the app protects you
 
-- **Updates are checked before they install.** The app downloads from this project's [Releases](https://github.com/krabbzdev/KrabbzDev-BusyLightz2.0/releases) page and compares the file with the SHA-256 fingerprint GitHub recorded for it, and refuses anything that doesn't match.
+- **Updates are checked before they install.** The app downloads from this project's [Releases](https://github.com/krabbzdev/KrabbzDev-LightzCameraMute/releases) page and compares the file with the SHA-256 fingerprint GitHub recorded for it, and refuses anything that doesn't match.
 - **Your Microsoft sign-in** is stored encrypted for your Windows account only, and uses a browser sign-in; the app never sees your password.
 - **Least permission:** it asks Microsoft for your own presence, and only if you allow it, your own calendar and (optionally) your meeting transcripts. See [Privacy](PRIVACY.md).
 - **Installed for everyone:** the background updater runs as SYSTEM, from a folder only administrators can write to.

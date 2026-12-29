@@ -19,7 +19,7 @@ jobs:
           fail=0
           for repo in krabbzdev/KrabbzDev-BusyLightz2.0 krabbzdev/KrabbzDev-LightzCameraMute; do
             echo "=== $repo"
-            code=$(curl -sS -o latest.json -w '%{http_code}' -H 'User-Agent: public-check' "https://api.github.com/repos/$repo/releases/latest" || echo 000)
+            code=$(curl -sS -o latest.json -w '%{http_code}' -L -H 'User-Agent: public-check' "https://api.github.com/repos/$repo/releases/latest" || echo 000)
             tag=$(grep -o '"tag_name": *"[^"]*"' latest.json | head -1 || true)
             echo "latest-release API: HTTP $code $tag"
             code=$(curl -sS -L -o /dev/null -w '%{http_code}' "https://github.com/$repo/releases/latest" || echo 000)
