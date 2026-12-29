@@ -117,8 +117,9 @@ namespace Krabbz.Blynclight
 
         // Presses the button named want, waiting up to waitMs for it to appear (menus take a moment to open).
         // 0 = pressed, 1 = no such button, 2 = found it but pressing did nothing.
-        static int Click(IntPtr hwnd, string want, int waitMs, bool loose, bool wholeProcess)
+        static int Click(IntPtr hwnd, string want, int waitMs, bool loose, bool wholeProcess, out AutomationElement pressed)
         {
+            pressed = null;
             int until = Environment.TickCount + waitMs;
             while (true)
             {
@@ -127,7 +128,7 @@ namespace Krabbz.Blynclight
                     {
                         string name = NameOf(found[i]);
                         if (!ButtonName.MatchesAny(name, want, loose) || IsCaptionsFeedback(found[i], name)) continue;
-                        if (Press(found[i])) return 0;
+                        if (Press(found[i])) { pressed = found[i]; return 0; }
                         Program.LogEvent("Teams button '" + name + "' found but pressing it did nothing. It offers: " + PatternsOf(found[i]));
                         return 2;
                     }
@@ -167,18 +168,56 @@ namespace Krabbz.Blynclight
         // Presses buttons in order (for example React, then Like). Returns what to tell the user when one can't be done, or null.
         public static string ClickPath(IntPtr hwnd, string[] names)
         {
+            AutomationElement opened = null;   // the menu button pressed in the first step, to close it again if a later step fails
             for (int i = 0; i < names.Length; i++)
             {
                 string label = names[i].Split('|')[0];
-                int result = Click(hwnd, names[i], i == 0 ? 0 : 2500, i > 0, i > 0);
-                if (result == 0) continue;
-                if (result == 2) return "Found Teams' " + label + " button but couldn't press it.";
-                // Not on the toolbar: a narrow or compact meeting window moves buttons under "More".
-                if (i == 0 && Click(hwnd, "More|More actions|More options", 0, false, false) == 0 && Click(hwnd, names[i], 1500, true, true) == 0) continue;
-                LogSeen(hwnd, names[i], i);
-                return "Couldn't find Teams' " + label + " button.";
+                AutomationElement pressed;
+                int result = Click(hwnd, names[i], i == 0 ? 0 : 2500, i > 0, i > 0, out pressed);
+                if (result == 0)
+                {
+                    if (i == 0) opened = pressed;
+                    else LogPressed(pressed, label);
+                    continue;
+                }
+                if (result == 1 && i == 0)
+                {
+                    // Not on the toolbar: a narrow or compact meeting window moves buttons under "More".
+                    AutomationElement more, again;
+                    if (Click(hwnd, "More|More actions|More options", 0, false, false, out more) == 0 && Click(hwnd, names[i], 1500, true, true, out again) == 0) { opened = again; continue; }
+                }
+                if (result == 1) LogSeen(hwnd, names[i], i);
+                if (i > 0) CloseMenu(opened);
+                return (result == 2 ? "Found Teams' " + label + " button but couldn't press it." : "Couldn't find Teams' " + label + " button.");
             }
             return null;
+        }
+
+        // Closes a menu we opened, when the next step couldn't be done (so Teams isn't left with an open menu).
+        static void CloseMenu(AutomationElement button)
+        {
+            if (button == null) return;
+            try
+            {
+                object pattern;
+                if (button.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern) &&
+                    ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState == ExpandCollapseState.Expanded)
+                    ((ExpandCollapsePattern)pattern).Collapse();
+            }
+            catch (Exception) { }
+        }
+
+        // What was pressed in a later step, for the log (control type, automation id and patterns; no meeting text).
+        static void LogPressed(AutomationElement e, string label)
+        {
+            try
+            {
+                var c = e.Current;
+                string id = c.AutomationId ?? "";
+                if (id.Length > 40) id = id.Substring(0, 40);
+                Program.LogEvent("Teams '" + label + "' pressed: " + (c.Name ?? "").Trim() + " [" + c.ControlType.ProgrammaticName.Replace("ControlType.", "") + ", " + id + ", " + PatternsOf(e) + "]");
+            }
+            catch (Exception) { }
         }
 
         // Words a meeting toolbar uses. Only buttons whose names contain one of these are written to the log, so no
