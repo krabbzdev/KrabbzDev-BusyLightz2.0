@@ -87,7 +87,7 @@ namespace Krabbz.Blynclight
                 object pattern;
                 if (e.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) { ((InvokePattern)pattern).Invoke(); return true; }
                 if (e.TryGetCurrentPattern(TogglePattern.Pattern, out pattern)) { ((TogglePattern)pattern).Toggle(); return true; }
-                // A menu button (Teams' React) may offer only "open" rather than "press"; Chromium also offers its default action.
+                // A menu button (Teams' React) may offer only "open" rather than "press".
                 if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern))
                 {
                     var open = (ExpandCollapsePattern)pattern;
@@ -95,23 +95,10 @@ namespace Krabbz.Blynclight
                     return true;
                 }
                 if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern)) { ((SelectionItemPattern)pattern).Select(); return true; }
-                if (PressLegacy(e)) return true;
             }
             catch (ElementNotAvailableException) { }
             catch (InvalidOperationException) { }
             catch (System.Runtime.InteropServices.COMException) { }
-            return false;
-        }
-
-        // Chromium's own "default action", where this Windows has it (older .NET versions don't have the pattern class).
-        static bool PressLegacy(AutomationElement e)
-        {
-            try
-            {
-                object pattern;
-                if (e.TryGetCurrentPattern(LegacyIAccessiblePattern.Pattern, out pattern)) { ((LegacyIAccessiblePattern)pattern).DoDefaultAction(); return true; }
-            }
-            catch (Exception) { }
             return false;
         }
 
