@@ -290,4 +290,98 @@ namespace Krabbz.Blynclight
                 }
         }
     }
+
+    // A meeting's details, from clicking it on the deck: when, who, where, who is invited and the start of the invite's text.
+    // Everything from the invite is shown as plain text (nothing in it is clickable).
+    class MeetingDetailsDialog : Form
+    {
+        public MeetingDetailsDialog(CalendarMeeting m, Action join)
+        {
+            Text = "Meeting details";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = false;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            TopMost = true;
+            Font = new Font("Segoe UI", 10);
+            const int W = 520;
+            ClientSize = new Size(W, 480);
+
+            var head = new Panel { Bounds = new Rectangle(0, 0, W, 92) };
+            string subject = string.IsNullOrEmpty(m.Subject) ? "(no title)" : m.Subject;
+            head.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                var area = new Rectangle(0, 0, W, 92);
+                using (var brush = new System.Drawing.Drawing2D.LinearGradientBrush(area, Color.FromArgb(0, 72, 254), Color.FromArgb(3, 60, 116), 35f))
+                    e.Graphics.FillRectangle(brush, area);
+                using (var title = new Font("Segoe UI Semibold", 14f))
+                    TextRenderer.DrawText(e.Graphics, subject, title, new Rectangle(20, 8, W - 40, 76), Color.White,
+                        TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            };
+            Controls.Add(head);
+
+            var start = m.StartUtc.ToLocalTime();
+            var end = m.EndUtc.ToLocalTime();
+            string when = m.IsAllDay ? start.ToString("dddd, MMMM d") + " (all day)"
+                : start.ToString("dddd, MMMM d") + "   " + start.ToString("h:mm tt") + " to " + end.ToString("h:mm tt");
+            var rows = new List<string[]>();
+            rows.Add(new[] { "When", when });
+            if (!string.IsNullOrEmpty(m.Organizer)) rows.Add(new[] { "Organizer", m.Organizer });
+            if (!string.IsNullOrEmpty(m.Location)) rows.Add(new[] { "Where", m.Location });
+            if (!string.IsNullOrEmpty(m.JoinUrl)) rows.Add(new[] { "Online", DeckAgendaStyle.AppOf(m) });
+            if (!string.IsNullOrEmpty(m.Response) && m.Response != "none" && m.Response != "organizer") rows.Add(new[] { "Your answer", Pretty(m.Response) });
+            if (!string.IsNullOrEmpty(m.Attendees)) rows.Add(new[] { "People", m.Attendees });
+
+            var labels = new List<Label>();
+            int y = 106;
+            foreach (var row in rows)
+            {
+                var name = new Label { Text = row[0], AutoSize = false, Bounds = new Rectangle(20, y, 96, 22), Font = new Font("Segoe UI Semibold", 9.5f) };
+                var value = new Label { Text = row[1], AutoSize = false, UseMnemonic = false, Bounds = new Rectangle(120, y, W - 140, 22) };
+                int lines = Math.Min(4, Math.Max(1, (int)Math.Ceiling(TextRenderer.MeasureText(row[1], Font).Width / (double)(W - 150))));
+                value.Height = 22 * lines - (lines > 1 ? 4 : 0);
+                Controls.Add(name); Controls.Add(value);
+                labels.Add(name);
+                y += Math.Max(24, value.Height + 4);
+            }
+            var notesHead = new Label { Text = "From the invite", AutoSize = false, Bounds = new Rectangle(20, y + 4, W - 40, 22), Font = new Font("Segoe UI Semibold", 9.5f) };
+            Controls.Add(notesHead);
+            var notes = new TextBox
+            {
+                Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle, TabStop = false,
+                Text = string.IsNullOrEmpty(m.Notes) ? "No text in this invite." : m.Notes,
+                Bounds = new Rectangle(20, y + 30, W - 40, ClientSize.Height - (y + 30) - 66),
+            };
+            Controls.Add(notes);
+
+            bool online = !string.IsNullOrEmpty(m.JoinUrl) && join != null;
+            var close = new ModernButton { Text = "Close", Bounds = new Rectangle(W - 20 - 110, ClientSize.Height - 54, 110, 38), DialogResult = DialogResult.Cancel };
+            Controls.Add(close);
+            CancelButton = close;
+            if (online)
+            {
+                var joinButton = new ModernButton { Text = "Join", Accent = true, Bounds = new Rectangle(W - 20 - 110 - 10 - 110, ClientSize.Height - 54, 110, 38) };
+                joinButton.Click += delegate { join(); };
+                Controls.Add(joinButton);
+            }
+            Load += delegate
+            {
+                Theme.Apply(this);
+                foreach (var l in labels) l.ForeColor = Theme.Muted;
+                ActiveControl = close;
+            };
+        }
+
+        static string Pretty(string response)
+        {
+            switch (response)
+            {
+                case "accepted": return "Accepted";
+                case "tentativelyAccepted": return "Maybe";
+                case "declined": return "Declined";
+                case "notResponded": return "No answer yet";
+                default: return response;
+            }
+        }
+    }
 }

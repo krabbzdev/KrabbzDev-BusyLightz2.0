@@ -617,7 +617,15 @@ namespace Krabbz.Blynclight
             var inner = Rectangle.Inflate(ring, -Thickness - 8, 0);
             var font = TextRenderer.MeasureText(g, Big, Theme.Hero).Width <= inner.Width ? Theme.Hero : Theme.Status;
             var center = TextFormatFlags.HorizontalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-            int bigHeight = TextRenderer.MeasureText(g, "Ag", font).Height;
+            int lineHeight = TextRenderer.MeasureText(g, "Ag", font).Height;
+            // A status too long for one line (like "Light not found") goes on two lines instead of being cut off.
+            string[] lines = { Big };
+            if (font == Theme.Status && TextRenderer.MeasureText(g, Big, font).Width > inner.Width)
+            {
+                int cut = Big.LastIndexOf(' ', Big.Length / 2 + 2);
+                if (cut > 0) lines = new[] { Big.Substring(0, cut), Big.Substring(cut + 1) };
+            }
+            int bigHeight = lineHeight * lines.Length;
             int glyphHeight = Glyph != null && Theme.Icons != null ? 28 : 0;
             int top = ring.Top + (ring.Height - glyphHeight - bigHeight - (Small.Length > 0 ? 18 : 0)) / 2;
             if (glyphHeight > 0)
@@ -626,7 +634,8 @@ namespace Krabbz.Blynclight
                     TextRenderer.DrawText(g, Glyph, icon, new Rectangle(inner.X, top, inner.Width, glyphHeight), soft, center);
                 top += glyphHeight;
             }
-            TextRenderer.DrawText(g, Big, font, new Rectangle(inner.X, top, inner.Width, bigHeight), text, center);
+            for (int i = 0; i < lines.Length; i++)
+                TextRenderer.DrawText(g, lines[i], font, new Rectangle(inner.X, top + i * lineHeight, inner.Width, lineHeight), text, center);
             if (Small.Length > 0)
                 TextRenderer.DrawText(g, Small, Theme.Small, new Rectangle(inner.X, top + bigHeight, inner.Width, 18), soft, center);
 

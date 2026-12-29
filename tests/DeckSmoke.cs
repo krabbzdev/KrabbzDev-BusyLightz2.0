@@ -54,6 +54,34 @@ static class DeckSmoke
         }
     }
 
+    // The window a click on a meeting opens, with made-up text (dark look, as the pictures are).
+    static void Details(string outDir)
+    {
+        bool darkBefore = AppSettings.DarkMode;
+        AppSettings.DarkMode = true;
+        try
+        {
+            var m = new CalendarMeeting
+            {
+                Id = "x", Subject = "EOS: Daily Accounting Huddle (ShowTech + Kristen)", Organizer = "Kristen Example", Location = "Microsoft Teams Meeting",
+                StartUtc = DateTime.UtcNow.AddHours(12), EndUtc = DateTime.UtcNow.AddHours(12.5), JoinUrl = "https://teams.microsoft.com/l/meetup-join/demo", Response = "accepted",
+                Attendees = "Charles Example, Kristen Example, Dana Example, Sam Example and 3 more",
+                Notes = "Quick daily check-in on accounting items.\r\n\r\nAgenda: invoices due this week, open questions, anything blocked.\r\n\r\nhttps://example.com/not-clickable",
+            };
+            using (var dialog = new MeetingDetailsDialog(m, null))
+            {
+                dialog.StartPosition = FormStartPosition.Manual;
+                dialog.Location = new System.Drawing.Point(40, 40);
+                dialog.Show();
+                Pump(500);
+                Check("The meeting details window opens", dialog.Visible && dialog.Height > 300, dialog.Size.ToString());
+                Save(dialog, Path.Combine(outDir, "meeting-details-dark.png"));
+                dialog.Close();
+            }
+        }
+        finally { AppSettings.DarkMode = darkBefore; }
+    }
+
     // The deck draws at the screen's real resolution (it is per-monitor DPI aware): pretend the screen is at 150% and check
     // that everything grows with it, nothing hangs outside, the shape fits, and the Quick Click keys draw on the real screen.
     static void Scaled(string outDir, int dpi)
@@ -378,6 +406,7 @@ static class DeckSmoke
                 Pump(300);
                 Check("The deck closes", !MeetingDeck.IsOpen);
             }
+            Details(outDir);
             Scaled(outDir, 144);
             Corners(outDir);
         }

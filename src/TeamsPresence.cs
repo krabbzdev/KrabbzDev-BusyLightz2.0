@@ -591,7 +591,7 @@ namespace Krabbz.Blynclight
                 "?startDateTime=" + fromUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) +
                 "&endDateTime=" + toUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) +
                 "&$orderby=start/dateTime&$top=50" +
-                "&$select=id,subject,start,end,isAllDay,isCancelled,isOnlineMeeting,onlineMeeting,location,organizer,responseStatus";
+                "&$select=id,subject,start,end,isAllDay,isCancelled,isOnlineMeeting,onlineMeeting,location,organizer,responseStatus,attendees,bodyPreview";
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             string body;
             try
@@ -634,9 +634,38 @@ namespace Krabbz.Blynclight
                     Response = Text(Child(e, "responseStatus"), "response"),
                     JoinUrl = Flag(e, "isOnlineMeeting") ? Text(online, "joinUrl") : "",
                 };
+                meeting.Attendees = AttendeeNames(e);
+                meeting.Notes = Tidy(Text(e, "bodyPreview"), 700);
                 if (meeting.StartUtc != DateTime.MinValue) meetings.Add(meeting);
             }
             return meetings;
+        }
+
+        // Up to 12 attendee names, then "and N more".
+        static string AttendeeNames(Dictionary<string, object> e)
+        {
+            object list;
+            if (!e.TryGetValue("attendees", out list) || !(list is System.Collections.IEnumerable) || list is string) return "";
+            var names = new List<string>();
+            int total = 0;
+            foreach (object item in (System.Collections.IEnumerable)list)
+            {
+                string name = Text(Child(item as Dictionary<string, object>, "emailAddress"), "name");
+                if (name.Length == 0) continue;
+                total++;
+                if (names.Count < 12) names.Add(name);
+            }
+            return string.Join(", ", names.ToArray()) + (total > names.Count ? " and " + (total - names.Count) + " more" : "");
+        }
+
+        // Plain text only: whitespace squeezed, cut to a length.
+        static string Tidy(string text, int max)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            text = Regex.Replace(text, @"[\u0000-\u0008\u000B\u000C\u000E-\u001F]", "");
+            text = Regex.Replace(text, @"[ \t]+", " ").Trim();
+            text = Regex.Replace(text, @"(\r?\n){3,}", "\r\n\r\n");
+            return text.Length > max ? text.Substring(0, max).TrimEnd() + "..." : text;
         }
 
         // One Teams meeting transcript: its ID and when Teams made it.

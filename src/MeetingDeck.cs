@@ -866,7 +866,7 @@ namespace Krabbz.Blynclight
         public float Scale = 1f;
         public DeckAgendaData Data = new DeckAgendaData();
         public bool Keypad;
-        public Action<CalendarMeeting> JoinClicked;
+        public Action<CalendarMeeting> JoinClicked, DetailsClicked;   // DetailsClicked: the meeting itself was clicked
         public Action FixClicked;
         Rectangle actionRect = Rectangle.Empty;
         Font small, body, bold, head;
@@ -986,14 +986,19 @@ namespace Krabbz.Blynclight
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            Cursor = actionRect.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            Cursor = actionRect.Contains(e.Location) || (Next != null && DetailsClicked != null) ? Cursors.Hand : Cursors.Default;
             base.OnMouseMove(e);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (e.Button != MouseButtons.Left || !actionRect.Contains(e.Location)) return;
+            if (e.Button != MouseButtons.Left) return;
+            if (!actionRect.Contains(e.Location))
+            {
+                if (Next != null && DetailsClicked != null && ClientRectangle.Contains(e.Location)) DetailsClicked(Next);
+                return;
+            }
             var next = Next;
             if (next != null) { if (JoinClicked != null) JoinClicked(next); }
             else if (FixClicked != null) FixClicked();
@@ -1007,7 +1012,8 @@ namespace Krabbz.Blynclight
         public float Scale = 1f;
         public bool Keypad;
         public List<CalendarMeeting> Rows = new List<CalendarMeeting>();
-        public Action<CalendarMeeting> JoinClicked;
+        public Action<CalendarMeeting> JoinClicked, DetailsClicked;
+        readonly List<KeyValuePair<Rectangle, CalendarMeeting>> rowAreas = new List<KeyValuePair<Rectangle, CalendarMeeting>>();
         readonly List<KeyValuePair<Rectangle, CalendarMeeting>> joins = new List<KeyValuePair<Rectangle, CalendarMeeting>>();
         Font small, bold;
         float fontsFor;
@@ -1062,6 +1068,7 @@ namespace Krabbz.Blynclight
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             var p = Palette;
             joins.Clear();
+            rowAreas.Clear();
             if (RowCount == 0) return;
             const TextFormatFlags One = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
             var now = DateTime.UtcNow;
@@ -1090,6 +1097,7 @@ namespace Krabbz.Blynclight
                 }
                 int rowH = IsToday(m) ? RowH : ComingH;
                 var row = new Rectangle(0, y, Width - 1, rowH);
+                rowAreas.Add(new KeyValuePair<Rectangle, CalendarMeeting>(row, m));
                 if (Keypad) DeckPanel.Draw(g, row, p, Scale * 0.6f);
                 else Theme.FillRounded(g, row, 8, p.Tile, p.Border);
                 int x = (int)(8 * Scale), timeW = (int)(78 * Scale);
@@ -1126,6 +1134,7 @@ namespace Krabbz.Blynclight
         {
             bool over = false;
             foreach (var j in joins) if (j.Key.Contains(e.Location)) over = true;
+            foreach (var r in rowAreas) if (r.Key.Contains(e.Location) && DetailsClicked != null) over = true;
             Cursor = over ? Cursors.Hand : Cursors.Default;
             base.OnMouseMove(e);
         }
@@ -1136,6 +1145,8 @@ namespace Krabbz.Blynclight
             if (e.Button != MouseButtons.Left) return;
             foreach (var j in joins)
                 if (j.Key.Contains(e.Location) && JoinClicked != null) { JoinClicked(j.Value); return; }
+            foreach (var r in rowAreas)
+                if (r.Key.Contains(e.Location) && DetailsClicked != null) { DetailsClicked(r.Value); return; }
         }
     }
 
@@ -1270,6 +1281,7 @@ namespace Krabbz.Blynclight
             card.JoinClicked = JoinMeeting;
             card.FixClicked = FixCalendar;
             later.JoinClicked = JoinMeeting;
+            card.DetailsClicked = later.DetailsClicked = ShowDetails;
             Controls.Add(card);
             Controls.Add(later);
             calendarTimer.Tick += delegate { Program.Guard("Meeting controls calendar", RefreshCalendar); };
@@ -1556,6 +1568,18 @@ namespace Krabbz.Blynclight
                     again.Start();
                 }
                 else { agenda = new DeckAgendaData(); ShowAgenda(); RefreshCalendar(); }
+            });
+        }
+
+        // Clicking a meeting (not its Join button) shows its details. Asked as a normal Windows window, like Settings.
+        void ShowDetails(CalendarMeeting m)
+        {
+            if (m == null || frozen) return;
+            Program.Guard("Meeting details", delegate
+            {
+                using (DeckDpi.Unaware())
+                using (var dialog = new MeetingDetailsDialog(m, delegate { JoinMeeting(m); }))
+                    dialog.ShowDialog(this);
             });
         }
 

@@ -13,6 +13,7 @@ namespace Krabbz.Blynclight
     public class CalendarMeeting
     {
         public string Id, Subject, Location, Organizer, JoinUrl, Response;
+        public string Attendees = "", Notes = "";   // names (comma separated) and the invite's text preview, for the details window
         public DateTime StartUtc, EndUtc;
         public bool IsAllDay, IsCancelled;
     }
