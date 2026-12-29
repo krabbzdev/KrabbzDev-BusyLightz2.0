@@ -61,7 +61,7 @@ namespace Krabbz.Blynclight
         // The four reactions the Thumbs Up key splits into during a Teams meeting (Zoom keeps its single key).
         // The four-key split in Teams and the Hand key's raised look (from the deck's own presses); approved 2026-12-29.
         public static bool QuadOn = true;
-        public static bool HiddenOn = false;   // the crossed-out Chat / People keys wait for Charles's yes
+        public static bool HiddenOn = true;   // crossed-out Chat / People keys: approved 2026-12-29
         public static readonly DeckAction[] Reactions =
         {
             new DeckAction { Id = "react-like", Glyph = "like", Icon = "\U0001F44D", Label = "Like", ReturnFocus = true, TeamsReaction = "like-button" },
