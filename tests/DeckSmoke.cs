@@ -177,6 +177,9 @@ static class DeckSmoke
         Console.SetOut(log);
         try
         {
+            // An error inside the window would otherwise open .NET's error box and wait for a click for ever: log it and fail.
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (sender, e) => { Console.WriteLine("FAIL error inside the window: " + e.Exception); failures++; };
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
