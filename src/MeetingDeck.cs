@@ -30,6 +30,7 @@ namespace Krabbz.Blynclight
         public string Id, Icon, Label;
         public KeyCombo Zoom, Teams;     // the app's own shortcut
         public string[] TeamsClick;      // or, in Teams, press these buttons in order (no shortcut exists)
+        public string TeamsReaction;     // or a reaction: automation ids and names of its button, "like-button|Like"
         public bool Confirm;             // needs a second click
         public bool ReturnFocus;         // jump back to the window the user was in afterwards
 
@@ -51,7 +52,7 @@ namespace Krabbz.Blynclight
             new DeckAction { Id = "people", Icon = "\U0001F465", Label = "People", ReturnFocus = false,
                 Zoom = new KeyCombo((byte)'U', Alt), TeamsClick = new[] { "People|Participants" } },
             new DeckAction { Id = "thumbs", Icon = "\U0001F44D", Label = "Thumbs Up", ReturnFocus = true,
-                Zoom = new KeyCombo((byte)'5', Alt, Shift), TeamsClick = new[] { "React|Reactions", "Like|Thumbs up|Thumb up" } },
+                Zoom = new KeyCombo((byte)'5', Alt, Shift), TeamsReaction = "like-button|Like|Thumbs up|Thumb up" },
             new DeckAction { Id = "leave", Icon = "\U0001F4DE", Label = "Leave", ReturnFocus = false, Confirm = true,
                 Zoom = new KeyCombo((byte)'Q', Alt), Teams = new KeyCombo((byte)'H', Ctrl, Shift) },
         };
@@ -2770,6 +2771,13 @@ namespace Krabbz.Blynclight
             var meeting = FindMeeting(foreground, windows, last, out app);
             if (meeting == null) return "No Zoom or Teams meeting found.";
             // Teams has no shortcut for Chat, People or React, so press its own buttons. That needs no focus.
+            if (app == MeetingApp.Teams && action.TeamsReaction != null)
+            {
+                string problem = MeetingUia.React(meeting.Handle, action.TeamsReaction);
+                if (problem != null) return problem;
+                used = meeting.Handle;
+                return null;
+            }
             if (app == MeetingApp.Teams && action.TeamsClick != null)
             {
                 string problem = MeetingUia.ClickPath(meeting.Handle, action.TeamsClick);

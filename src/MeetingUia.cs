@@ -193,6 +193,105 @@ namespace Krabbz.Blynclight
             return null;
         }
 
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct NativePoint { public int X, Y; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetCursorPos(out NativePoint p);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+
+        const string ReactMenuId = "reaction-menu-button";
+
+        // Finds a button by automation id first (those don't change with the language), then by name. Skips the captions feedback thumb.
+        static AutomationElement FindByIdOrName(IntPtr hwnd, string wants, bool wholeProcess)
+        {
+            string[] list = wants.Split('|');
+            foreach (var set in FindSets(hwnd, wholeProcess))
+            {
+                AutomationElement byName = null;
+                for (int i = 0; i < set.Count; i++)
+                {
+                    string name = NameOf(set[i]), id = "";
+                    try { id = set[i].Current.AutomationId ?? ""; } catch (ElementNotAvailableException) { continue; }
+                    if (IsCaptionsFeedback(set[i], name)) continue;
+                    foreach (string w in list)
+                        if (id.Equals(w, StringComparison.OrdinalIgnoreCase)) return set[i];
+                    if (byName == null && ButtonName.MatchesAny(name, wants, true)) byName = set[i];
+                }
+                if (byName != null) return byName;
+            }
+            return null;
+        }
+
+        static AutomationElement WaitFor(IntPtr hwnd, string wants, int waitMs, bool wholeProcess)
+        {
+            int until = Environment.TickCount + waitMs;
+            while (true)
+            {
+                var e = FindByIdOrName(hwnd, wants, wholeProcess);
+                if (e != null || unchecked(until - Environment.TickCount) <= 0) return e;
+                Thread.Sleep(120);
+            }
+        }
+
+        // A real mouse click on the middle of the button, then the pointer goes back where it was. Last resort: only when
+        // pressing the button through UI Automation changed nothing, and only if the button is really what is under that point.
+        static bool MouseClick(AutomationElement e)
+        {
+            try
+            {
+                var at = e.GetClickablePoint();
+                var under = AutomationElement.FromPoint(at);
+                bool same = under != null && (Automation.Compare(under, e) || Automation.Compare(TreeWalker.RawViewWalker.GetParent(under), e));
+                if (!same) return false;
+                NativePoint old;
+                GetCursorPos(out old);
+                SetCursorPos((int)at.X, (int)at.Y);
+                Thread.Sleep(40);
+                mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);   // left down
+                mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);   // left up
+                Thread.Sleep(60);
+                SetCursorPos(old.X, old.Y);
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        // Sends a reaction in Teams: if its button is showing (the menu is already open) press it, else open React first and wait
+        // for it. Then makes sure the menu has closed (it does when Teams took the reaction); if not, tries a real click once.
+        public static string React(IntPtr hwnd, string reaction)
+        {
+            string label = reaction.Split('|')[reaction.Split('|').Length > 1 ? 1 : 0];
+            AutomationElement opener = null;
+            var button = FindByIdOrName(hwnd, reaction, false);
+            if (button == null)
+            {
+                var react = FindByIdOrName(hwnd, ReactMenuId + "|React|Reactions", false);
+                if (react == null)
+                {
+                    AutomationElement more;
+                    if (Click(hwnd, "More|More actions|More options", 0, false, false, out more) == 0) react = WaitFor(hwnd, ReactMenuId + "|React|Reactions", 1500, false);
+                }
+                if (react == null) { LogSeen(hwnd, "React|Reactions", 0); return "Couldn't find Teams' React button."; }
+                if (!Press(react)) { Program.LogEvent("Teams React button found but pressing it did nothing. It offers: " + PatternsOf(react)); return "Found Teams' React button but couldn't press it."; }
+                opener = react;
+                button = WaitFor(hwnd, reaction, 2500, true);
+                if (button == null) { LogSeen(hwnd, reaction, 1); CloseMenu(opener); return "Opened React but couldn't find " + label + " in it."; }
+                Thread.Sleep(200);   // let the menu finish opening before pressing
+            }
+            bool pressed = Press(button);
+            LogPressed(button, label);
+            Thread.Sleep(450);
+            // Teams closes the menu when it takes a reaction. Still showing: the press did nothing, so try a real click once.
+            if (FindByIdOrName(hwnd, reaction, true) != null)
+            {
+                bool clicked = MouseClick(FindByIdOrName(hwnd, reaction, true));
+                Program.LogEvent("Teams " + label + " menu still open after pressing (" + (pressed ? "pressed" : "press failed") + "), real click " + (clicked ? "sent" : "not possible"));
+                Thread.Sleep(400);
+                if (FindByIdOrName(hwnd, reaction, true) != null) { CloseMenu(opener); return clicked || pressed ? "Pressed " + label + " but Teams left its menu open." : "Couldn't press " + label + "."; }
+            }
+            return null;
+        }
+
         // Closes a menu we opened, when the next step couldn't be done (so Teams isn't left with an open menu).
         static void CloseMenu(AutomationElement button)
         {
