@@ -61,6 +61,7 @@ namespace Krabbz.Blynclight
         // The four reactions the Thumbs Up key splits into during a Teams meeting (Zoom keeps its single key).
         // The four-key split in Teams and the Hand key's raised look (from the deck's own presses); approved 2026-12-29.
         public static bool QuadOn = true;
+        public static bool ZoomLookOn = false;   // Zoom-style icons, the four reaction keys in Zoom: wait for Charles's yes
         public static bool HiddenOn = true;   // crossed-out Chat / People keys: approved 2026-12-29
         public static readonly DeckAction[] Reactions =
         {
@@ -446,17 +447,20 @@ namespace Krabbz.Blynclight
     // one sheet of 4 x 4 pictures of 192 pixels, built into the program as the resource teams-icons.png.
     static class TeamsIcons
     {
-        static readonly string[] Names = { "chat", "person", "mic", "micoff", "video", "videooff", "share", "share_f", "hand", "hand_f", "leave", "like", "heart", "clap", "laugh" };
+        static readonly string[] Names = { "chat", "person", "mic", "micoff", "video", "videooff", "share", "share_f", "hand", "hand_f", "leave", "like", "heart", "clap", "laugh", "people", "comment", "tears", "heartred" };
         const int Cell = 192;
         static Bitmap sheet;
         static bool tried;
         static readonly Dictionary<string, Bitmap> cells = new Dictionary<string, Bitmap>();
 
         // Pictures that keep their own colours; the others are single-colour and take the key's text colour.
-        static bool Coloured(string name) { return name == "leave" || name == "like" || name == "heart" || name == "clap" || name == "laugh"; }
+        static bool Coloured(string name) { return name == "leave" || name == "like" || name == "heart" || name == "clap" || name == "laugh" || name == "tears" || name == "heartred" || name == "zend"; }
+
+        public static bool Has(string name) { return name == "zend" || Get(name) != null; }
 
         public static Bitmap Get(string name)
         {
+            if (name.EndsWith("/")) name = name.Substring(0, name.Length - 1);
             lock (cells)
             {
                 Bitmap cell;
@@ -480,8 +484,15 @@ namespace Krabbz.Blynclight
         }
 
         // Draws the picture centred in the box, as large as fits (a little smaller than the box so lines don't touch the edge).
-        public static void Draw(Graphics g, string name, Rectangle box, Color text)
+        public static void Draw(Graphics g, string name, Rectangle box, Color text) { Draw(g, name, box, text, Color.Empty); }
+
+        // A name ending in "/" is the picture with a slash through it from lower left to upper right (Zoom's off look), drawn in the
+        // text colour with a gap of the key's colour (gap) either side. "zend" is Zoom's red octagon with an X, drawn here.
+        public static void Draw(Graphics g, string name, Rectangle box, Color text, Color gap)
         {
+            if (name == "zend") { DrawEnd(g, box); return; }
+            bool slash = name.EndsWith("/");
+            if (slash) name = name.Substring(0, name.Length - 1);
             var image = Get(name);
             if (image == null) return;
             int side = Math.Max(8, Math.Min(box.Width, box.Height) - 2);
@@ -503,15 +514,37 @@ namespace Krabbz.Blynclight
                     g.DrawImage(image, target, 0, 0, Cell, Cell, GraphicsUnit.Pixel, attrs);
                 }
             g.InterpolationMode = old;
+            if (slash && !gap.IsEmpty) DrawSlash(g, box, text, gap, true);
+        }
+
+        // Zoom's End / Leave: a red octagon outline with an X in it. Our own drawing.
+        static void DrawEnd(Graphics g, Rectangle box)
+        {
+            int side = Math.Max(8, Math.Min(box.Width, box.Height) - 2);
+            float cx = box.X + box.Width / 2f, cy = box.Y + box.Height / 2f, r = side * 0.46f, k = r * 0.4142f;
+            var pts = new[] { new PointF(cx - k, cy - r), new PointF(cx + k, cy - r), new PointF(cx + r, cy - k), new PointF(cx + r, cy + k),
+                new PointF(cx + k, cy + r), new PointF(cx - k, cy + r), new PointF(cx - r, cy + k), new PointF(cx - r, cy - k) };
+            var red = Color.FromArgb(255, 106, 122);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float width = Math.Max(2f, side * 0.075f);
+            using (var pen = new Pen(red, width) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round, StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
+            {
+                g.DrawPolygon(pen, pts);
+                float x = r * 0.42f;
+                g.DrawLine(pen, cx - x, cy - x, cx + x, cy + x);
+                g.DrawLine(pen, cx - x, cy + x, cx + x, cy - x);
+            }
         }
 
         // A slash from top left to bottom right across the icon, with a gap of the key's colour either side of it (like the mic off icon).
-        public static void DrawSlash(Graphics g, Rectangle box, Color line, Color gap)
+        public static void DrawSlash(Graphics g, Rectangle box, Color line, Color gap) { DrawSlash(g, box, line, gap, false); }
+
+        public static void DrawSlash(Graphics g, Rectangle box, Color line, Color gap, bool rising)
         {
             int side = Math.Max(8, Math.Min(box.Width, box.Height) - 2);
             float x = box.X + (box.Width - side) / 2f, y = box.Y + (box.Height - side) / 2f;
-            var from = new PointF(x + side * 0.16f, y + side * 0.14f);
-            var to = new PointF(x + side * 0.86f, y + side * 0.84f);
+            var from = rising ? new PointF(x + side * 0.16f, y + side * 0.84f) : new PointF(x + side * 0.16f, y + side * 0.14f);
+            var to = rising ? new PointF(x + side * 0.86f, y + side * 0.14f) : new PointF(x + side * 0.86f, y + side * 0.84f);
             float width = Math.Max(2f, side * 0.085f);
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             using (var wide = new Pen(gap, width * 2.6f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
@@ -523,7 +556,21 @@ namespace Krabbz.Blynclight
         // Which picture a key shows for the meeting app and state, or null for the key's normal icon (Zoom's own look comes later).
         public static string For(string actionId, bool zoom, MeetingState st)
         {
-            if (zoom) return null;
+            if (zoom)
+            {
+                if (!DeckAction.ZoomLookOn) return null;
+                switch (actionId)
+                {
+                    case "mute": return st != null && st.Muted == true ? "mic/" : "mic";
+                    case "cam": return st != null && st.CameraOn == false ? "video/" : "video";
+                    case "hand": return st != null && st.HandUp == true ? "hand_f" : "hand";
+                    case "share": return st != null && st.Sharing == true ? "share_f" : "share";
+                    case "chat": return "comment";
+                    case "people": return "people";
+                    case "leave": return "zend";
+                }
+                return null;
+            }
             switch (actionId)
             {
                 case "mute": return st != null && st.Muted == true ? "micoff" : "mic";
@@ -670,6 +717,7 @@ namespace Krabbz.Blynclight
         public bool Keypad;             // the keypad look: raised square keys
         public bool Hidden;             // Chat / People while that panel is hidden: dimmer key, icon crossed out
         public string Glyph;            // a Teams-style icon (see TeamsIcons) drawn instead of the emoji, or null
+        public bool QuadZoom;           // the four reaction keys in Zoom's emoji (red heart, laughing face with tears)
         public DeckAction[] Quad;       // when set, the key is cut into 2 x 2 small keys, one per reaction
         public Action<int> QuadClicked; // a small key was clicked
         public Action<DeckTile, string> QuadTip;   // shows the hovered small key's name (set by the form)
@@ -736,10 +784,10 @@ namespace Krabbz.Blynclight
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                 g.DrawImage(Picture, spot);
             }
-            else if (Glyph != null && !Armed && TeamsIcons.Get(Glyph) != null)
+            else if (Glyph != null && !Armed && TeamsIcons.Has(Glyph))
             {
                 var box = new Rectangle(0, top, Width, iconBox);
-                TeamsIcons.Draw(g, Glyph, box, text);
+                TeamsIcons.Draw(g, Glyph, box, text, fill);
                 if (Hidden) TeamsIcons.DrawSlash(g, box, text, fill);
             }
             else DeckFont.Draw(g, Armed ? "\u26A0" : DeckIcon.IsPicture(Icon) ? "\u2B50" : Icon, iconFont, new Rectangle(0, top, Width, iconBox), text,
@@ -783,8 +831,8 @@ namespace Krabbz.Blynclight
                             g.FillPath(shine, path);
                         using (var rim = new Pen(on ? p.Accent : Color.FromArgb(170, 0, 0, 0), on ? 1.5f : 1.2f)) g.DrawPath(rim, path);
                     }
-                    string glyph = Quad[i].Glyph;
-                    if (glyph != null && TeamsIcons.Get(glyph) != null)
+                    string glyph = QuadZoom ? (Quad[i].Glyph == "heart" ? "heartred" : Quad[i].Glyph == "laugh" ? "tears" : Quad[i].Glyph) : Quad[i].Glyph;
+                    if (glyph != null && TeamsIcons.Has(glyph))
                     {
                         int side = (int)(Math.Min(body.Width, body.Height) * 0.66f);
                         TeamsIcons.Draw(g, glyph, new Rectangle(body.X + (body.Width - side) / 2, body.Y + (body.Height - side) / 2, side, side), text);
@@ -2054,7 +2102,9 @@ namespace Krabbz.Blynclight
                 Color fill;
                 string label;
                 var tile = tiles[i];
-                bool wantQuad = DeckAction.QuadOn && items[i].Action != null && items[i].Action.Id == "thumbs" && status.IndexOf("Teams", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool inZoom = status.IndexOf("Zoom", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool wantQuad = DeckAction.QuadOn && items[i].Action != null && items[i].Action.Id == "thumbs" && (inZoom ? DeckAction.ZoomLookOn : status.IndexOf("Teams", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (tile.QuadZoom != (wantQuad && inZoom)) { tile.QuadZoom = wantQuad && inZoom; tile.Invalidate(); }
                 if (wantQuad != (tile.Quad != null))
                 {
                     tile.Quad = wantQuad ? DeckAction.Reactions : null;
