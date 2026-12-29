@@ -122,8 +122,8 @@ namespace Krabbz.Blynclight
                 var one = new UiaButton(name, on);
                 ReadPanel(found[i], one);
                 result.Add(one);
-                if (lower.StartsWith("react")) LogReactProps(found[i]);
-                else if (lower.StartsWith("chat") || lower.StartsWith("people") || lower.StartsWith("participants") || lower.StartsWith("roster")) LogPanelProps(found[i]);
+                if (one.Panel != null) LogPanelProps(found[i]);       // Teams' own chat-button / roster-button only
+                else if (IsTeamsReactButton(found[i])) LogReactProps(found[i]);
             }
             return result;
         }
@@ -177,7 +177,7 @@ namespace Krabbz.Blynclight
                             string id = c.AutomationId ?? "";
                             if (id.Length > 40) id = id.Substring(0, 40);
                             // keep the log small: elements with a toolbar-word name, or an id, or a short class that looks like a control
-                            if (name.StartsWith("<") && id.Length == 0) continue;
+                            if (name.StartsWith("<") && id.Length == 0 && c.ControlType != ControlType.Button) continue;
                             string cls = c.ClassName ?? "";
                             if (cls.Length > 30) cls = cls.Substring(0, 30);
                             var r = c.BoundingRectangle;
@@ -247,6 +247,11 @@ namespace Krabbz.Blynclight
                 return found;
             }
             catch (Exception) { return null; }
+        }
+
+        static bool IsTeamsReactButton(AutomationElement e)
+        {
+            try { return (e.Current.AutomationId ?? "") == ReactMenuId; } catch (Exception) { return false; }
         }
 
         static readonly Dictionary<string, string> lastPanelProps = new Dictionary<string, string>();
@@ -725,7 +730,9 @@ namespace Krabbz.Blynclight
             "share", "leave", "more", "apps", "view", "notes", "whiteboard", "record", "caption", "device", "effects", "layout", "rooms", "heart", "applause", "laugh", "surprise", "sad", "lower", "clap", "emoji",
             // Zoom's own words
             "reactions", "unmute", "mute", "start", "stop", "screen", "security", "end", "summary", "companion", "host", "participants", "captions", "closed", "live", "transcript",
-            "breakout", "polls", "q&a", "audio", "settings", "invite", "manage", "meeting", "info", "pause", "resume", "annotate", "chat", "slide", "reaction" };
+            "breakout", "polls", "q&a", "audio", "settings", "invite", "manage", "meeting", "info", "pause", "resume", "annotate", "chat", "slide", "reaction",
+            "thumbs", "up", "down", "clap", "clapping", "laugh", "laughing", "tears", "surprised", "party", "popper", "tada", "celebrate", "coffee", "slower", "faster",
+            "yes", "no", "be", "right", "back", "raise", "lower", "hand", "with", "effect", "send", "balloon", "rocket", "face", "hands", "open", "mouth", "red", "heart", "fire" };
 
         // When a button can't be found, writes what the window offers (toolbar-style names, their control types and automation
         // IDs) to app.log, so the next try can be fixed from facts.
