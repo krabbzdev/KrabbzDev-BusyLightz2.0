@@ -198,6 +198,8 @@ namespace Krabbz.Blynclight
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetCursorPos(out NativePoint p);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
 
         const string ReactMenuId = "reaction-menu-button";
 
@@ -231,6 +233,54 @@ namespace Krabbz.Blynclight
                 if (e != null || unchecked(until - Environment.TickCount) <= 0) return e;
                 Thread.Sleep(120);
             }
+        }
+
+        // One log line about where a button is and what is really under its centre, so a missed click can be told from an ignored press.
+        // Only the button's own geometry and the type and automation id of what is under it (never names of other people).
+        static void Diagnose(AutomationElement e, string label, string when)
+        {
+            try
+            {
+                string rect = "unknown", under = "nothing";
+                string flags = "";
+                try { var r = e.Current.BoundingRectangle; rect = (int)r.X + "," + (int)r.Y + " " + (int)r.Width + "x" + (int)r.Height; flags = ", offscreen " + e.Current.IsOffscreen + ", enabled " + e.Current.IsEnabled + ", focus " + e.Current.HasKeyboardFocus; } catch (Exception) { }
+                try
+                {
+                    System.Windows.Point at;
+                    if (e.TryGetClickablePoint(out at))
+                    {
+                        var u = AutomationElement.FromPoint(at);
+                        under = "point " + (int)at.X + "," + (int)at.Y + " -> " + (u == null ? "nothing" : u.Current.ControlType.ProgrammaticName + " id '" + u.Current.AutomationId + "'" + (Automation.Compare(u, e) ? " (the button)" : ""));
+                    }
+                    else under = "no clickable point";
+                }
+                catch (Exception) { under = "could not read"; }
+                Program.LogEvent("Teams " + label + " " + when + ": rect " + rect + flags + "; " + under + "; pointer " + CursorText());
+            }
+            catch (Exception) { }
+        }
+
+        static string CursorText()
+        {
+            NativePoint c;
+            return GetCursorPos(out c) ? c.X + "," + c.Y : "unknown";
+        }
+
+        // Prepared, not used yet: give the button keyboard focus and press Space, but only when focus is confirmed on that very button
+        // and Teams is the foreground window. Returns false (and sends nothing) otherwise.
+        static bool FocusThenSpace(AutomationElement e, IntPtr teamsWindow)
+        {
+            try
+            {
+                if (GetForegroundWindow() != teamsWindow) return false;
+                e.SetFocus();
+                Thread.Sleep(80);
+                if (!e.Current.HasKeyboardFocus) return false;
+                keybd_event(0x20, 0, 0, UIntPtr.Zero);
+                keybd_event(0x20, 0, 2, UIntPtr.Zero);
+                return true;
+            }
+            catch (Exception) { return false; }
         }
 
         // A real mouse click on the middle of the button, then the pointer goes back where it was. Last resort: only when
@@ -279,9 +329,11 @@ namespace Krabbz.Blynclight
                 if (button == null) { LogSeen(hwnd, reaction, 1); CloseMenu(opener); return "Opened React but couldn't find " + label + " in it."; }
                 Thread.Sleep(200);   // let the menu finish opening before pressing
             }
+            Diagnose(button, label, "before press");
             bool pressed = Press(button);
             LogPressed(button, label);
             Thread.Sleep(450);
+            Diagnose(button, label, "450 ms after press");
             bool stillOpen = FindByIdOrName(hwnd, reaction, true) != null;
             if (pressed)
             {

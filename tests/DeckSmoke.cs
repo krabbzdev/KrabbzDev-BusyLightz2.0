@@ -55,6 +55,32 @@ static class DeckSmoke
     }
 
     // The window a click on a meeting opens, with made-up text (dark look, as the pictures are).
+    // The Thumbs Up key cut into four reaction keys, as shown in a Teams meeting (dark theme, 120%).
+    static void Quad(string outDir)
+    {
+        bool darkBefore = AppSettings.DarkMode;
+        AppSettings.DarkMode = true;
+        AppSettings.DeckSize = 120;
+        try
+        {
+            AppSettings.DeckPosition = null;
+            MeetingDeck.ShowNow(null);
+            Pump(800);
+            var deck = MeetingDeck.Current;
+            Check("(quad) the deck opens", deck != null && deck.Visible);
+            if (deck == null) return;
+            deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Teams");
+            Pump(500);
+            Save(deck, Path.Combine(outDir, "deck-quad-teams-dark.png"));
+            deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false }, "Zoom");
+            Pump(500);
+            Save(deck, Path.Combine(outDir, "deck-quad-zoom-dark.png"));
+            MeetingDeck.CloseDeck();
+            Pump(300);
+        }
+        finally { AppSettings.DarkMode = darkBefore; AppSettings.DeckSize = DeckLayout.DefaultSize; }
+    }
+
     static void Details(string outDir)
     {
         bool darkBefore = AppSettings.DarkMode;
@@ -434,6 +460,7 @@ static class DeckSmoke
                 Check("The deck closes", !MeetingDeck.IsOpen);
             }
             Details(outDir);
+            Quad(outDir);
             Scaled(outDir, 144);
             Corners(outDir);
         }

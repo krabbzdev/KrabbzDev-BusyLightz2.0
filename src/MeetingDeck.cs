@@ -57,6 +57,15 @@ namespace Krabbz.Blynclight
                 Zoom = new KeyCombo((byte)'Q', Alt), Teams = new KeyCombo((byte)'H', Ctrl, Shift) },
         };
 
+        // The four reactions the Thumbs Up key splits into during a Teams meeting (Zoom keeps its single key).
+        public static readonly DeckAction[] Reactions =
+        {
+            new DeckAction { Id = "react-like", Icon = "\U0001F44D", Label = "Like", ReturnFocus = true, TeamsReaction = "like-button|Like|Thumbs up|Thumb up" },
+            new DeckAction { Id = "react-love", Icon = "\u2764", Label = "Heart", ReturnFocus = true, TeamsReaction = "heart-button|love-button|Heart|Love" },
+            new DeckAction { Id = "react-applause", Icon = "\U0001F44F", Label = "Applause", ReturnFocus = true, TeamsReaction = "applause-button|Applause|Clap" },
+            new DeckAction { Id = "react-laugh", Icon = "\U0001F602", Label = "Laugh", ReturnFocus = true, TeamsReaction = "laugh-button|Laugh" },
+        };
+
         public static DeckAction ById(string id)
         {
             foreach (var a in All) if (a.Id == id) return a;
@@ -559,6 +568,10 @@ namespace Krabbz.Blynclight
         public bool Armed;         // Leave, waiting for its second click
         public Action<MouseEventArgs> RightClicked;
         public bool Keypad;             // the keypad look: raised square keys
+        public DeckAction[] Quad;       // when set, the key is cut into 2 x 2 small keys, one per reaction
+        public Action<int> QuadClicked; // a small key was clicked
+        public Action<DeckTile, string> QuadTip;   // shows the hovered small key's name (set by the form)
+        int quadHot = -1;               // the small key under the mouse
         bool down;                      // the mouse is pressing it
         public Action<Point> Dropped;   // the tile was dragged and let go at this screen point
         bool pressed, dragging, suppressClick;
@@ -605,6 +618,7 @@ namespace Krabbz.Blynclight
                 if (Dimmed && !Fill.HasValue) text = Color.FromArgb(text.A, (text.R + normal.R) / 2, (text.G + normal.G) / 2, (text.B + normal.B) / 2);
             }
             else text = Dimmed ? p.Muted : p.Text;
+            if (Quad != null) { PaintQuad(g, p, text); return; }
             if (Keypad) DrawKey(g, fill);
             else Theme.FillRounded(g, r, 10, fill, hover ? p.Accent : (Base.HasValue ? fill : p.Border));
             // The icon and its label sit close together as one group, centred in the tile.
@@ -625,6 +639,44 @@ namespace Krabbz.Blynclight
             string label = Armed ? "Click again" : (StateLabel ?? Label);
             DeckFont.Draw(g, label, labelFont, new Rectangle(6, top + iconBox + between, Width - 12, labelH), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        }
+
+        // The four small keys of a split key: each about a quarter of the big key, with a small gap, its own hover and press.
+        public Rectangle QuadCell(int i)
+        {
+            int gap = Math.Max(3, (int)(4 * Scale));
+            int w = (Width - gap * 3) / 2, h = (Height - gap * 3) / 2;
+            return new Rectangle(gap + (i % 2) * (w + gap), gap + (i / 2) * (h + gap), w, h);
+        }
+
+        int QuadAt(Point pt)
+        {
+            for (int i = 0; i < 4; i++) if (QuadCell(i).Contains(pt)) return i;
+            return -1;
+        }
+
+        void PaintQuad(Graphics g, DeckPalette p, Color text)
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            Color normal = Base.HasValue ? Base.Value : p.Tile;
+            Color hot = Base.HasValue ? DeckLayout.Shade(normal, DeckLook.IsLight(normal) ? -0.1 : 0.15) : p.TileHover;
+            using (var small = DeckFont.Make("Segoe UI Emoji", 15f * Scale))
+                for (int i = 0; i < 4 && i < Quad.Length; i++)
+                {
+                    var cell = QuadCell(i);
+                    bool on = i == quadHot;
+                    Color c = on ? hot : normal;
+                    int radius = Math.Max(6, (int)(8 * Scale));
+                    var body = new Rectangle(cell.X, cell.Y + (on && down ? 1 : 0), cell.Width, cell.Height);
+                    using (var path = Theme.Rounded(body, radius))
+                    {
+                        using (var shine = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(body.X, body.Y - 1, body.Width, body.Height + 2),
+                            DeckLayout.Shade(c, on ? 0.2 : 0.13), DeckLayout.Shade(c, -0.14), 90f))
+                            g.FillPath(shine, path);
+                        using (var rim = new Pen(on ? p.Accent : Color.FromArgb(170, 0, 0, 0), on ? 1.5f : 1.2f)) g.DrawPath(rim, path);
+                    }
+                    DeckFont.Draw(g, Quad[i].Icon, small, body, text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                }
         }
 
         // A raised key: a lit edge when a state colours it, a soft top-to-bottom shine, a dark rim, and it sinks a pixel when pressed.
@@ -660,6 +712,12 @@ namespace Krabbz.Blynclight
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
+            if (Quad != null)
+            {
+                int hotNow = QuadAt(e.Location);
+                if (hotNow != quadHot) { quadHot = hotNow; Invalidate(); }
+                if (hotNow >= 0 && QuadTip != null) QuadTip(this, Quad[hotNow].Label);
+            }
             if (pressed && !dragging && (Math.Abs(e.X - downAt.X) > 8 || Math.Abs(e.Y - downAt.Y) > 8) && Dropped != null)
             {
                 dragging = true;
@@ -688,11 +746,17 @@ namespace Krabbz.Blynclight
         protected override void OnClick(EventArgs e)
         {
             if (suppressClick) { suppressClick = false; return; }
+            if (Quad != null)
+            {
+                int hit = QuadAt(PointToClient(Cursor.Position));
+                if (hit >= 0 && QuadClicked != null) QuadClicked(hit);
+                return;   // the gaps between the small keys do nothing
+            }
             base.OnClick(e);
         }
 
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; quadHot = -1; Invalidate(); base.OnMouseLeave(e); }
     }
 
     // One small Quick Click key: icon only, about a third of a big key, with a slightly larger click area, a tooltip
@@ -1847,6 +1911,13 @@ namespace Krabbz.Blynclight
                 Color fill;
                 string label;
                 var tile = tiles[i];
+                bool wantQuad = items[i].Action != null && items[i].Action.Id == "thumbs" && status.IndexOf("Teams", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (wantQuad != (tile.Quad != null))
+                {
+                    tile.Quad = wantQuad ? DeckAction.Reactions : null;
+                    if (wantQuad) { tile.QuadClicked = delegate(int n) { Program.Guard("Meeting controls", () => RunReaction(n)); }; tile.QuadTip = ShowQuadTip; }
+                    tile.Invalidate();
+                }
                 bool stateOn = AppSettings.DeckStateColors && (items[i].Style == null || !items[i].Style.NoState);
                 bool lit = DeckLook.Resolve(items[i].Id, state, items[i].Style, AppSettings.DeckStateColors, out fill, out label);
                 string off = lit || !stateOn ? null : DeckLook.OffLabel(items[i].Id, state);
@@ -2112,6 +2183,44 @@ namespace Krabbz.Blynclight
                     });
                 }
                 catch (InvalidOperationException) { }   // the deck was closed meanwhile
+            });
+        }
+
+        readonly ToolTip quadTips = new ToolTip();
+        string quadTipText;
+        void ShowQuadTip(DeckTile tile, string text)
+        {
+            if (quadTipText == text) return;
+            quadTipText = text;
+            quadTips.SetToolTip(tile, text);
+        }
+
+        // A small reaction key: the same safe run as any other button, with that reaction's own button names.
+        void RunReaction(int n)
+        {
+            if (n < 0 || n >= DeckAction.Reactions.Length) return;
+            if (Interlocked.CompareExchange(ref sending, 1, 0) != 0) return;
+            var item = new DeckItem { Action = DeckAction.Reactions[n] };
+            IntPtr foreground = DeckNative.GetForegroundWindow();
+            var windows = DeckNative.VisibleWindows();
+            IntPtr last = lastMeeting;
+            IntPtr self = Handle;
+            Program.Background("Meeting controls", delegate
+            {
+                string problem = null;
+                IntPtr used = IntPtr.Zero;
+                try { problem = DeckRunner.Run(item, foreground, windows, last, self, out used); }
+                catch (Exception ex) { Program.LogError("Meeting controls", ex); problem = "Something went wrong. See the log."; }
+                finally { Interlocked.Exchange(ref sending, 0); }
+                try
+                {
+                    BeginInvoke((Action)delegate
+                    {
+                        if (used != IntPtr.Zero) lastMeeting = used;
+                        if (problem != null) ShowNote(problem); else CheckMeeting();
+                    });
+                }
+                catch (InvalidOperationException) { }
             });
         }
 
