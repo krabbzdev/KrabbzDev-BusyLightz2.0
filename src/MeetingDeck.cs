@@ -1918,10 +1918,38 @@ namespace Krabbz.Blynclight
                 float f = DeckDpi.SystemFactor;
                 saved = new Point((int)Math.Round(saved.Value.X * f), (int)Math.Round(saved.Value.Y * f));
             }
-            if (saved.HasValue && OnAScreen(saved.Value)) Location = saved.Value;
-            else Location = DefaultLocation(near);
-            Show();
+            Point want = saved.HasValue && OnAScreen(saved.Value) ? saved.Value : DefaultLocation(near);
+            // Windows may move a window that opens on a screen with another scale (it sends a scale change while it shows).
+            // The place chosen here wins, so the deck opens where it was left.
+            placing = true; intended = want;
+            try
+            {
+                Location = want;
+                Show();
+                if (Location != want) Location = want;
+                if (!OnAScreen(Location)) Location = DefaultLocation(near);
+            }
+            finally { placing = false; }
             LogShown();
+        }
+
+        bool placing;                 // the deck is being put at its saved place: nothing moves it and nothing is saved meanwhile
+        Point intended;
+        readonly System.Windows.Forms.Timer moveSaveTimer = new System.Windows.Forms.Timer { Interval = 600 };
+        bool moveSaveHooked;
+
+        // Remembers where the user leaves the deck soon after each move (not only when it closes or is resized).
+        protected override void OnLocationChanged(EventArgs e)
+        {
+            base.OnLocationChanged(e);
+            if (placing || !Visible || IsDisposed || !IsHandleCreated) return;
+            if (!moveSaveHooked)
+            {
+                moveSaveHooked = true;
+                moveSaveTimer.Tick += delegate { moveSaveTimer.Stop(); Program.Guard("Meeting controls", SavePosition); };
+            }
+            moveSaveTimer.Stop();
+            moveSaveTimer.Start();
         }
 
         Point DefaultLocation(Rectangle? near)
@@ -1991,7 +2019,7 @@ namespace Krabbz.Blynclight
 
         void SavePosition()
         {
-            if (Visible && !IsDisposed) AppSettings.DeckPosition = Location;
+            if (Visible && !IsDisposed && !placing && OnAScreen(Location)) AppSettings.DeckPosition = Location;   // never a place off every screen
         }
 
         protected override void OnResizeEnd(EventArgs e)
@@ -2852,7 +2880,7 @@ namespace Krabbz.Blynclight
                 try
                 {
                     var suggested = (WinRect)System.Runtime.InteropServices.Marshal.PtrToStructure(m.LParam, typeof(WinRect));
-                    Location = new Point(suggested.Left, suggested.Top);
+                    Location = placing ? intended : new Point(suggested.Left, suggested.Top);
                 }
                 catch (Exception ex) { Program.LogError("Meeting controls scale change", ex); }
                 Program.Guard("Meeting controls scale change", RebuildNow);
@@ -3038,7 +3066,7 @@ namespace Krabbz.Blynclight
         {
             if (disposing)
             {
-                poll.Dispose(); secondTimer.Dispose();
+                poll.Dispose(); secondTimer.Dispose(); moveSaveTimer.Dispose();
                 armTimer.Dispose();
                 noteTimer.Dispose();
                 flashTimer.Dispose();
