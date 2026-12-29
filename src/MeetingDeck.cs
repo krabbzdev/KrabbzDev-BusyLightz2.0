@@ -61,7 +61,8 @@ namespace Krabbz.Blynclight
         // The four reactions the Thumbs Up key splits into during a Teams meeting (Zoom keeps its single key).
         // The four-key split in Teams and the Hand key's raised look (from the deck's own presses); approved 2026-12-29.
         public static bool QuadOn = true;
-        public static bool ZoomLookOn = false;   // Zoom-style icons, the four reaction keys in Zoom: wait for Charles's yes
+        public static bool ZoomLookOn = true;    // Zoom-style icons: approved 2026-12-29
+        public static bool ZoomQuadOn = false;   // the four reaction keys in Zoom: on once their presses work in Zoom (Thumbs Up keeps its Zoom shortcut until then)
         public static bool HiddenOn = true;   // crossed-out Chat / People keys: approved 2026-12-29
         public static readonly DeckAction[] Reactions =
         {
@@ -2105,7 +2106,7 @@ namespace Krabbz.Blynclight
                 string label;
                 var tile = tiles[i];
                 bool inZoom = status.IndexOf("Zoom", StringComparison.OrdinalIgnoreCase) >= 0;
-                bool wantQuad = DeckAction.QuadOn && items[i].Action != null && items[i].Action.Id == "thumbs" && (inZoom ? DeckAction.ZoomLookOn : status.IndexOf("Teams", StringComparison.OrdinalIgnoreCase) >= 0);
+                bool wantQuad = DeckAction.QuadOn && items[i].Action != null && items[i].Action.Id == "thumbs" && (inZoom ? DeckAction.ZoomLookOn && DeckAction.ZoomQuadOn : status.IndexOf("Teams", StringComparison.OrdinalIgnoreCase) >= 0);
                 if (tile.QuadZoom != (wantQuad && inZoom)) { tile.QuadZoom = wantQuad && inZoom; tile.Invalidate(); }
                 if (wantQuad != (tile.Quad != null))
                 {
