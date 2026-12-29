@@ -235,6 +235,40 @@ namespace Krabbz.Blynclight
             }
         }
 
+        // True once the button is enabled, on screen and its rectangle is the same in three looks 120 ms apart (or false after 2.5 s).
+        static bool WaitSettled(AutomationElement e)
+        {
+            var end = DateTime.UtcNow.AddMilliseconds(2500);
+            string last = null;
+            int same = 0;
+            while (DateTime.UtcNow < end)
+            {
+                string now = null;
+                try
+                {
+                    var c = e.Current;
+                    if (c.IsEnabled && !c.IsOffscreen) { var r = c.BoundingRectangle; now = (int)r.X + "," + (int)r.Y + "," + (int)r.Width + "," + (int)r.Height; }
+                }
+                catch (Exception) { }
+                if (now != null && now == last) { if (++same >= 2) return true; } else same = 0;
+                last = now;
+                Thread.Sleep(120);
+            }
+            return false;
+        }
+
+        // True when the reaction's button is no longer showing (the menu closed) within the given time.
+        static bool WaitGone(IntPtr hwnd, string reaction, int ms)
+        {
+            var end = DateTime.UtcNow.AddMilliseconds(ms);
+            while (DateTime.UtcNow < end)
+            {
+                Thread.Sleep(100);
+                if (FindByIdOrName(hwnd, reaction, true) == null) return true;
+            }
+            return false;
+        }
+
         // One log line about where a button is and what is really under its centre, so a missed click can be told from an ignored press.
         // Only the button's own geometry and the type and automation id of what is under it (never names of other people).
         static void Diagnose(AutomationElement e, string label, string when)
@@ -327,19 +361,28 @@ namespace Krabbz.Blynclight
                 opener = react;
                 button = WaitFor(hwnd, reaction, 2500, true);
                 if (button == null) { LogSeen(hwnd, reaction, 1); CloseMenu(opener); return "Opened React but couldn't find " + label + " in it."; }
-                Thread.Sleep(200);   // let the menu finish opening before pressing
+                // Teams ignores a press that lands while the menu is still opening: wait until the button is enabled, on screen and
+                // has stopped moving, then a safe margin more.
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                bool settled = WaitSettled(button);
+                Thread.Sleep(350);
+                Program.LogEvent("Teams " + label + " ready after " + timer.ElapsedMilliseconds + " ms (settled " + (settled ? "yes" : "no, gave up waiting") + ")");
             }
             Diagnose(button, label, "before press");
             bool pressed = Press(button);
             LogPressed(button, label);
-            Thread.Sleep(450);
-            Diagnose(button, label, "450 ms after press");
-            bool stillOpen = FindByIdOrName(hwnd, reaction, true) != null;
             if (pressed)
             {
-                // Teams may keep the menu open after a reaction on purpose, so "still open" is not proof the press failed: a
-                // second click here could send the reaction twice. Report it in the log only.
-                if (stillOpen) { menuOpen = true; Program.LogEvent("Teams " + label + " pressed; its menu is still open, the deck will close it"); }
+                // Teams closes the menu when it takes a reaction. If the button is still showing after that, the press was ignored:
+                // press once more (never a click, never more than twice).
+                bool gone = WaitGone(hwnd, reaction, 1400);
+                if (!gone)
+                {
+                    Program.LogEvent("Teams " + label + " menu still open 1.4 s after the press; pressing once more");
+                    var again = FindByIdOrName(hwnd, reaction, true);
+                    if (again != null) { WaitSettled(again); Press(again); gone = WaitGone(hwnd, reaction, 1400); }
+                }
+                if (!gone) { menuOpen = true; Program.LogEvent("Teams " + label + " menu is still open after two presses, the deck will close it"); }
                 return null;
             }
             // The press itself failed (no pattern did anything): one real click is the last resort.
