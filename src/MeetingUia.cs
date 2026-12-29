@@ -732,7 +732,7 @@ namespace Krabbz.Blynclight
             "reactions", "unmute", "mute", "start", "stop", "screen", "security", "end", "summary", "companion", "host", "participants", "captions", "closed", "live", "transcript",
             "breakout", "polls", "q&a", "audio", "settings", "invite", "manage", "meeting", "info", "pause", "resume", "annotate", "chat", "slide", "reaction",
             "thumbs", "up", "down", "clap", "clapping", "laugh", "laughing", "tears", "surprised", "party", "popper", "tada", "celebrate", "coffee", "slower", "faster",
-            "yes", "no", "be", "right", "back", "raise", "lower", "hand", "with", "effect", "send", "balloon", "rocket", "face", "hands", "open", "mouth", "red", "heart", "fire" };
+            "joy", "of", "applause", "love", "sad", "wow", "cry", "crying", "smile", "grin", "heartfelt", "like", "yes", "no", "be", "right", "back", "raise", "lower", "hand", "with", "effect", "send", "balloon", "rocket", "face", "hands", "open", "mouth", "red", "heart", "fire" };
 
         // When a button can't be found, writes what the window offers (toolbar-style names, their control types and automation
         // IDs) to app.log, so the next try can be fixed from facts.

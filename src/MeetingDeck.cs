@@ -2098,7 +2098,9 @@ namespace Krabbz.Blynclight
                 else if (read != null && read.Unclear != 0 && state != null) state = read.MergedOver(state);
             }
             // Teams shows no readable hand state, so until a real reading says otherwise the deck goes by its own Hand presses.
-            if (read != null && read.HandUp.HasValue) handTracked = null;
+            bool freshPress = handTracked.HasValue && (DateTime.UtcNow - handPressedAt).TotalSeconds < 6;   // Zoom's menu label lags behind a press
+            if (read != null && read.HandUp.HasValue && !freshPress) handTracked = null;
+            else if (read != null && read.HandUp.HasValue && freshPress) { if (state == null) state = new MeetingState(); state.HandUp = handTracked; }
             else if (DeckAction.QuadOn && handTracked.HasValue && text != "No meeting")
             {
                 if (state == null) state = new MeetingState();   // nothing else is known (Zoom's hidden toolbar): the hand alone
@@ -2108,6 +2110,7 @@ namespace Krabbz.Blynclight
             ApplyState();
         }
 
+        DateTime handPressedAt = DateTime.MinValue;
         bool? handTracked;   // the hand state from the deck's own Hand presses (null: unknown / a real reading rules)
 
         // Colours the Mute, Camera, Hand and Share tiles from the meeting state.
@@ -2403,7 +2406,7 @@ namespace Krabbz.Blynclight
                         else
                         {
                             if (item.Action != null && item.Action.Id == "hand") Program.LogEvent("Hand key pressed; the deck showed hand " + (state == null || !state.HandUp.HasValue ? "unknown" : state.HandUp.Value ? "up" : "down"));
-                            if (DeckAction.QuadOn && item.Action != null && item.Action.Id == "hand") handTracked = !(state != null && state.HandUp == true);
+                            if (DeckAction.QuadOn && item.Action != null && item.Action.Id == "hand") { handTracked = !(state != null && state.HandUp == true); handPressedAt = DateTime.UtcNow; }
                             CheckMeeting();   // show the new mute/camera state soon
                         }
                     });
