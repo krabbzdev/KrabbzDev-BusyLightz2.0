@@ -1381,11 +1381,18 @@ namespace Krabbz.Blynclight
         }
 
         // The title bar's fonts, in pixels at this screen's scale, and the same for the little close/minimize/gear signs.
+        int fontsForPixels;
+
         void MakeFonts()
         {
+            int px = DeckDpi.U(11);
+            if (titleFont != null && fontsForPixels == px) return;   // same size: keep them (Font.Equals would hide a swapped copy from the labels)
+            // The signs go back to a shared font before the old ones are freed (a Label keeps a font that is "equal" to the new one).
+            close.Font = mini.Font = gear.Font = Theme.Body;
             if (titleFont != null) { titleFont.Dispose(); titleStrong.Dispose(); glyphFont.Dispose(); }
-            titleFont = new Font("Segoe UI", (float)Math.Max(9, DeckDpi.U(11)), FontStyle.Regular, GraphicsUnit.Pixel);
-            titleStrong = new Font("Segoe UI Semibold", (float)Math.Max(9, DeckDpi.U(11)), FontStyle.Regular, GraphicsUnit.Pixel);
+            fontsForPixels = px;
+            titleFont = new Font("Segoe UI", (float)Math.Max(9, px), FontStyle.Regular, GraphicsUnit.Pixel);
+            titleStrong = new Font("Segoe UI Semibold", (float)Math.Max(9, px), FontStyle.Regular, GraphicsUnit.Pixel);
             glyphFont = new Font("Segoe UI", (float)Math.Max(10, DeckDpi.U(13)), FontStyle.Regular, GraphicsUnit.Pixel);
             close.Font = mini.Font = gear.Font = glyphFont;
         }

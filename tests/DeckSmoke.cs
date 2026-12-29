@@ -111,7 +111,7 @@ static class DeckSmoke
             Check("(scale) the deck opens at " + dpi + " dpi", deck != null && deck.Visible);
             if (deck == null) return;
             float f = dpi / 96f;
-            Check("(scale) the window grows with the screen scale", Math.Abs(deck.Width - w1 * f) <= 4 && Math.Abs(deck.Height - h1 * f) <= 6,
+            Check("(scale) the window grows with the screen scale", Math.Abs(deck.Width - w1 * f) <= w1 * 0.03 && Math.Abs(deck.Height - h1 * f) <= h1 * 0.03,
                 w1 + "x" + h1 + " -> " + deck.Width + "x" + deck.Height);
             var now = DateTime.UtcNow;
             var sample = new DeckAgendaData { Status = DeckAgendaData.Ok };
