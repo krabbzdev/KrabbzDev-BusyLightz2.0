@@ -635,7 +635,10 @@ namespace Krabbz.Blynclight
                     JoinUrl = Flag(e, "isOnlineMeeting") ? Text(online, "joinUrl") : "",
                 };
                 meeting.Attendees = AttendeeNames(e);
-                meeting.Notes = Tidy(Text(e, "bodyPreview"), 700);
+                string preview = Text(e, "bodyPreview");
+                meeting.Notes = Tidy(preview, 700) + (preview.Length >= 250 ? " \u2026" : "");   // Graph cuts the preview at 255 characters
+                // A Zoom invite has no online-meeting link of its own: take a Zoom link from the location, then the start of the text.
+                if (string.IsNullOrEmpty(meeting.JoinUrl)) meeting.JoinUrl = ZoomLink.Find(meeting.Location, preview) ?? "";
                 if (meeting.StartUtc != DateTime.MinValue) meetings.Add(meeting);
             }
             return meetings;

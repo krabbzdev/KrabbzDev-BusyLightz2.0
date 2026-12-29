@@ -501,6 +501,55 @@ namespace Krabbz.Blynclight
     }
 
     // The deck's title bar: the clock text and the weather (Open-Meteo place lookup and icon rules).
+    // Finds a Zoom join link in an invite's location or text. The link comes from someone else's invite, so only a real Zoom address is
+    // accepted: https, a host that is exactly zoom.us / zoomgov.com or ends in ".zoom.us" / ".zoomgov.com" (checked on the parsed
+    // address, never the text), and a join path (/j/ or /my/). Microsoft Safe Links wrappers are unwrapped first. Anything else is ignored.
+    // The link holds the meeting password, so callers must never log it.
+    static class ZoomLink
+    {
+        static readonly Regex Url = new Regex("https?://[^\\s<>\"'()\\[\\]]+", RegexOptions.IgnoreCase);
+
+        public static string Find(params string[] texts)
+        {
+            if (texts == null) return null;
+            foreach (string text in texts)
+            {
+                if (string.IsNullOrEmpty(text)) continue;
+                foreach (Match m in Url.Matches(text))
+                {
+                    string link = Check(Unwrap(m.Value.TrimEnd('.', ',', ';', ':', '!', '?')));
+                    if (link != null) return link;
+                }
+            }
+            return null;
+        }
+
+        // Safe Links ("https://xx.safelinks.protection.outlook.com/?url=<encoded real link>&data=...") hold the real link in url=.
+        static string Unwrap(string link)
+        {
+            Uri uri;
+            if (!Uri.TryCreate(link, UriKind.Absolute, out uri)) return link;
+            if (!uri.Host.EndsWith(".safelinks.protection.outlook.com", StringComparison.OrdinalIgnoreCase)) return link;
+            var q = Regex.Match(uri.Query, "[?&]url=([^&]+)");
+            if (!q.Success) return link;
+            try { return Uri.UnescapeDataString(q.Groups[1].Value); }
+            catch (UriFormatException) { return link; }
+        }
+
+        public static string Check(string link)
+        {
+            Uri uri;
+            if (string.IsNullOrEmpty(link) || link.Length > 600 || !Uri.TryCreate(link, UriKind.Absolute, out uri)) return null;
+            if (uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo) || !uri.IsDefaultPort) return null;
+            string host = uri.Host.ToLowerInvariant();
+            bool zoom = host == "zoom.us" || host.EndsWith(".zoom.us") || host == "zoomgov.com" || host.EndsWith(".zoomgov.com");
+            if (!zoom) return null;
+            string path = uri.AbsolutePath;
+            if (!(path.StartsWith("/j/", StringComparison.Ordinal) || path.StartsWith("/my/", StringComparison.Ordinal)) || path.Length < 4) return null;
+            return uri.AbsoluteUri;
+        }
+    }
+
     static class DeckHeader
     {
         // How long a meeting has been going: "1:23" (minutes and seconds), "1:02:03" after an hour.

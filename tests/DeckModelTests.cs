@@ -124,6 +124,23 @@ static class DeckModelTests
         Check("Light theme text is dark", DeckLook.IsLight(DeckThemes.Fixed("Light").Back) && !DeckLook.IsLight(DeckThemes.Fixed("Light").Text));
     }
 
+    static void ZoomLinks()
+    {
+        Check("A zoom.us join link is taken", ZoomLink.Find("https://us02web.zoom.us/j/83219041245?pwd=abc") != null);
+        Check("zoom.us itself is taken", ZoomLink.Find("https://zoom.us/my/someone") != null);
+        Check("zoomgov is taken", ZoomLink.Find("https://us02.zoomgov.com/j/123456789") != null);
+        Check("A look-alike host is refused", ZoomLink.Find("https://zoom.us.evil.example/j/123") == null && ZoomLink.Find("https://evilzoom.us/j/123") == null);
+        Check("A name with the host inside the path is refused", ZoomLink.Find("https://evil.example/zoom.us/j/123") == null);
+        Check("http is refused", ZoomLink.Find("http://us02web.zoom.us/j/123") == null);
+        Check("A link with a user part is refused", ZoomLink.Find("https://zoom.us@evil.example/j/123") == null);
+        Check("Not a join path is refused", ZoomLink.Find("https://us02web.zoom.us/profile") == null);
+        Check("Found in the text after the location", ZoomLink.Find("Room 4", "Join: https://us02web.zoom.us/j/555. Thanks") == "https://us02web.zoom.us/j/555");
+        string wrapped = "https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fus02web.zoom.us%2Fj%2F777%3Fpwd%3Dabc&data=05";
+        Check("A Safe Link is unwrapped", ZoomLink.Find(wrapped) == "https://us02web.zoom.us/j/777?pwd=abc");
+        Check("A Safe Link to somewhere else is refused", ZoomLink.Find("https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fevil.example%2Fj%2F1&data=05") == null);
+        Check("Nothing in, nothing out", ZoomLink.Find(null, "", "no link here") == null);
+    }
+
     static void Looks()
     {
         var panels = MeetingState.Parse(new List<UiaButton> {
@@ -467,7 +484,7 @@ static class DeckModelTests
         Mute();
         Pictures();
         Themes();
-        Looks();
+        Looks(); ZoomLinks();
         Hotkeys();
         Layouts();
         Agenda();
