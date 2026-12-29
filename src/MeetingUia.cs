@@ -258,8 +258,9 @@ namespace Krabbz.Blynclight
 
         // Sends a reaction in Teams: if its button is showing (the menu is already open) press it, else open React first and wait
         // for it. Then makes sure the menu has closed (it does when Teams took the reaction); if not, tries a real click once.
-        public static string React(IntPtr hwnd, string reaction)
+        public static string React(IntPtr hwnd, string reaction, out bool menuOpen)
         {
+            menuOpen = false;
             string label = reaction.Split('|')[reaction.Split('|').Length > 1 ? 1 : 0];
             AutomationElement opener = null;
             var button = FindByIdOrName(hwnd, reaction, false);
@@ -286,7 +287,7 @@ namespace Krabbz.Blynclight
             {
                 // Teams may keep the menu open after a reaction on purpose, so "still open" is not proof the press failed: a
                 // second click here could send the reaction twice. Report it in the log only.
-                if (stillOpen) Program.LogEvent("Teams " + label + " pressed; its menu is still open (left as it is)");
+                if (stillOpen) { menuOpen = true; Program.LogEvent("Teams " + label + " pressed; its menu is still open, the deck will close it"); }
                 return null;
             }
             // The press itself failed (no pattern did anything): one real click is the last resort.

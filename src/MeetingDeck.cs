@@ -2773,9 +2773,18 @@ namespace Krabbz.Blynclight
             // Teams has no shortcut for Chat, People or React, so press its own buttons. That needs no focus.
             if (app == MeetingApp.Teams && action.TeamsReaction != null)
             {
-                string problem = MeetingUia.React(meeting.Handle, action.TeamsReaction);
+                bool menuOpen;
+                string problem = MeetingUia.React(meeting.Handle, action.TeamsReaction, out menuOpen);
                 if (problem != null) return problem;
                 used = meeting.Handle;
+                // Teams left the reactions menu open (it hides the toolbar, so mic and camera would read as unknown). Escape closes
+                // it: sent only now that the menu is confirmed open, and only to the Teams meeting window brought to the front.
+                if (menuOpen)
+                {
+                    IntPtr ignored;
+                    string closed = SendToMeeting(new KeyCombo(0x1B), meeting, app, true, foreground, self, out ignored);
+                    if (closed != null) Program.LogEvent("Closing the Teams reactions menu: " + closed);
+                }
                 return null;
             }
             if (app == MeetingApp.Teams && action.TeamsClick != null)
