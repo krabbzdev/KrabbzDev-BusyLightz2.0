@@ -257,6 +257,57 @@ namespace Krabbz.Blynclight
     // One button on the deck.
     // The deck is laid out in pixels, so its text is sized in pixels too. Point-sized fonts grow with Windows display
     // scaling (125%, 150%) while the tiles and cards do not, which cut the text off.
+    // Deck text is drawn with GDI+, which takes a font's size in pixels exactly as given. The Windows text drawing used by
+    // TextRenderer turns a pixel font into points and back using the screen's dpi, and on a scaled display where the window
+    // and the program disagree about that dpi the text came out about 1.5 times too big for its boxes (office PC, 2.50.23).
+    static class DeckText
+    {
+        static StringFormat Format(TextFormatFlags flags, bool forDrawing)
+        {
+            var f = new StringFormat(StringFormat.GenericTypographic);
+            if ((flags & TextFormatFlags.WordBreak) == 0) f.FormatFlags |= StringFormatFlags.NoWrap;
+            f.Trimming = forDrawing && (flags & TextFormatFlags.EndEllipsis) != 0 ? StringTrimming.EllipsisCharacter : StringTrimming.None;
+            f.Alignment = (flags & TextFormatFlags.HorizontalCenter) != 0 ? StringAlignment.Center
+                : (flags & TextFormatFlags.Right) != 0 ? StringAlignment.Far : StringAlignment.Near;
+            f.LineAlignment = (flags & TextFormatFlags.VerticalCenter) != 0 ? StringAlignment.Center
+                : (flags & TextFormatFlags.Bottom) != 0 ? StringAlignment.Far : StringAlignment.Near;
+            f.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
+            return f;
+        }
+
+        public static void Draw(Graphics g, string text, Font font, Rectangle box, Color color, TextFormatFlags flags)
+        {
+            if (string.IsNullOrEmpty(text) || box.Width < 1 || box.Height < 1) return;
+            var before = g.TextRenderingHint;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            try
+            {
+                using (var format = Format(flags, true))
+                using (var brush = new SolidBrush(color))
+                    g.DrawString(text, font, brush, new RectangleF(box.X, box.Y, box.Width, box.Height), format);
+            }
+            finally { g.TextRenderingHint = before; }
+        }
+
+        public static Size Measure(Graphics g, string text, Font font) { return Measure(g, text, font, new Size(int.MaxValue / 2, int.MaxValue / 2), TextFormatFlags.NoPadding); }
+
+        public static Size Measure(Graphics g, string text, Font font, Size bound, TextFormatFlags flags)
+        {
+            if (string.IsNullOrEmpty(text)) return Size.Empty;
+            var before = g.TextRenderingHint;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            try
+            {
+                using (var format = Format(flags, false))
+                {
+                    var size = g.MeasureString(text, font, new SizeF(bound.Width, bound.Height), format);
+                    return new Size((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height));
+                }
+            }
+            finally { g.TextRenderingHint = before; }
+        }
+    }
+
     // Sharp text and shapes on scaled displays. The program as a whole stays DPI-unaware (its other windows are laid out
     // in 96 dpi pixels), but the deck window is created as per-monitor DPI aware, so Windows doesn't stretch it: it is
     // drawn at the screen's real resolution. Factor is the deck's screen dpi / 96 (1 at 100%, 1.5 at 150%), and every
@@ -365,11 +416,11 @@ namespace Krabbz.Blynclight
                         own = true;
                     }
                     var plain = flags & ~TextFormatFlags.EndEllipsis;
-                    var size = TextRenderer.MeasureText(g, text, use, new Size(wrap ? box.Width : int.MaxValue / 2, int.MaxValue / 2), plain);
+                    var size = DeckText.Measure(g, text, use, new Size(wrap ? box.Width : int.MaxValue / 2, int.MaxValue / 2), plain);
                     if (size.Height <= box.Height && (wrap || size.Width <= box.Width)) break;
                 }
-                TextRenderer.DrawText(g, text, use, box, color, flags);
-                var used = TextRenderer.MeasureText(g, text, use, new Size(wrap ? box.Width : int.MaxValue / 2, box.Height), flags & ~TextFormatFlags.EndEllipsis);
+                DeckText.Draw(g, text, use, box, color, flags);
+                var used = DeckText.Measure(g, text, use, new Size(wrap ? box.Width : int.MaxValue / 2, box.Height), flags & ~TextFormatFlags.EndEllipsis);
                 return Math.Min(used.Height, box.Height);
             }
             finally { if (own) use.Dispose(); }
@@ -745,7 +796,7 @@ namespace Krabbz.Blynclight
                     emojiFor = Scale;
                 }
                 string glyph = DeckIcon.IsPicture(Button.Icon) || DeckIcon.IsResource(Button.Icon) ? "\u2B50" : Button.Icon;
-                TextRenderer.DrawText(g, glyph, emoji, body, p.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                DeckText.Draw(g, glyph, emoji, body, p.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
         }
 
@@ -956,7 +1007,7 @@ namespace Krabbz.Blynclight
             DeckFont.Draw(g, count, head, new Rectangle(area.X, y, area.Width, (int)(20 * Scale)), p.Accent, TextFormatFlags.NoPadding);
             if (app != null)
             {
-                int w = TextRenderer.MeasureText(g, count, body).Width + (int)(8 * Scale);
+                int w = DeckText.Measure(g, count, body).Width + (int)(8 * Scale);
                 Color back, fore;
                 DeckAgendaStyle.JoinColors(app, p.Accent, p.Tile, out back, out fore);
                 DrawBadge(g, app, area.X + w, y + 1, back, fore);
@@ -969,19 +1020,19 @@ namespace Krabbz.Blynclight
 
         Rectangle DrawPill(Graphics g, string text, int x, int y, Color back, Color fore)
         {
-            var size = TextRenderer.MeasureText(g, text, bold, new Size(Width, 40), TextFormatFlags.NoPadding);
+            var size = DeckText.Measure(g, text, bold, new Size(Width, 40), TextFormatFlags.NoPadding);
             var r = new Rectangle(x, y, size.Width + (int)(28 * Scale), size.Height + (int)(6 * Scale));
             Theme.FillRounded(g, r, r.Height / 2, back, back);
-            TextRenderer.DrawText(g, text, bold, r, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            DeckText.Draw(g, text, bold, r, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             return r;
         }
 
         void DrawBadge(Graphics g, string text, int x, int y, Color back, Color fore)
         {
-            var size = TextRenderer.MeasureText(g, text, head, new Size(Width, 40), TextFormatFlags.NoPadding);
+            var size = DeckText.Measure(g, text, head, new Size(Width, 40), TextFormatFlags.NoPadding);
             var r = new Rectangle(x, y, size.Width + (int)(10 * Scale), size.Height + (int)(2 * Scale));
             Theme.FillRounded(g, r, 4, back, back);
-            TextRenderer.DrawText(g, text, head, r, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            DeckText.Draw(g, text, head, r, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -1125,7 +1176,7 @@ namespace Krabbz.Blynclight
                 }
                 // The title keeps one readable size and is cut with "..." (never shrunk).
                 var titleBox = new Rectangle(x + timeW + 4, y, Math.Max(10, right - x - timeW - 4), rowH);
-                TextRenderer.DrawText(g, m.Subject, small, titleBox, p.Text, One);
+                DeckText.Draw(g, m.Subject, small, titleBox, p.Text, One);
                 y += rowH + (int)(2 * Scale);
             }
         }
@@ -1256,6 +1307,7 @@ namespace Krabbz.Blynclight
             DoubleBuffered = true;
             Text = "Meeting controls";
 
+            close.UseCompatibleTextRendering = mini.UseCompatibleTextRendering = gear.UseCompatibleTextRendering = true;   // GDI+: exact pixel size
             close.Text = "\u2715";
             close.BackColor = Color.Transparent;
             close.TextAlign = ContentAlignment.MiddleCenter;
@@ -2134,7 +2186,7 @@ namespace Krabbz.Blynclight
             using (var small = new Font("Segoe UI", (float)fp, FontStyle.Regular, GraphicsUnit.Pixel))
             {
                 const string Label = "Show during meetings";
-                int labelW = TextRenderer.MeasureText(g, Label, small, new Size(400, r.Height), TextFormatFlags.NoPadding).Width;
+                int labelW = DeckText.Measure(g, Label, small, new Size(400, r.Height), TextFormatFlags.NoPadding).Width;
                 int pw = DeckDpi.U(24), ph = DeckDpi.U(12);
                 var pill = new Rectangle(r.Right - pw, r.Y + (r.Height - ph) / 2, pw, ph);
                 var labelRect = new Rectangle(pill.X - DeckDpi.U(6) - labelW, r.Y, labelW, r.Height);
@@ -2142,7 +2194,7 @@ namespace Krabbz.Blynclight
                 Color track = on ? Theme.Green : Color.FromArgb(110, 110, 120);
                 Theme.FillRounded(g, pill, ph / 2, track, track);
                 using (var knob = new SolidBrush(Color.White)) g.FillEllipse(knob, on ? pill.Right - ph + 1 : pill.X + 1, pill.Y + 1, ph - 2, ph - 2);
-                TextRenderer.DrawText(g, Label, small, labelRect, palette.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                DeckText.Draw(g, Label, small, labelRect, palette.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 r = new Rectangle(r.X, r.Y, Math.Max(10, toggleRect.Left - DeckDpi.U(10) - r.X), r.Height);
             }
             int x = r.X;
@@ -2150,7 +2202,7 @@ namespace Krabbz.Blynclight
             int isz = DeckDpi.U(12);
             if (icon != null) { g.DrawImage(icon, x, r.Y + (r.Height - isz) / 2, isz, isz); x += isz + DeckDpi.U(5); }
             using (var font = new Font("Segoe UI", (float)fp, FontStyle.Regular, GraphicsUnit.Pixel))
-                TextRenderer.DrawText(g, Program.AppName + "  \u00B7  for Zoom and Teams", font,
+                DeckText.Draw(g, Program.AppName + "  \u00B7  for Zoom and Teams", font,
                     new Rectangle(x, r.Y, Math.Max(10, r.Right - x), r.Height), palette.Muted,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
@@ -2163,32 +2215,32 @@ namespace Krabbz.Blynclight
             // The badge: which app the buttons are aimed at; click to switch when both are open.
             bool none = status == "No meeting";
             string badge = none ? "\u25CB No meeting" : "\u25CF " + status + (MeetingDeck.Pinned != MeetingApp.None ? " \u00B7 pinned" : "") + (appsOpen.Count > 1 ? " \u21C4" : "");
-            var badgeSize = TextRenderer.MeasureText(g, badge, titleFont, new Size(400, HeaderH), Flags);
+            var badgeSize = DeckText.Measure(g, badge, titleFont, new Size(400, HeaderH), Flags);
             int bw = badgeSize.Width + 14, bh = badgeSize.Height + 6;
             badgeRect = new Rectangle(right - bw, (HeaderH - bh) / 2, bw, bh);
             if (none)
             {
-                TextRenderer.DrawText(g, badge, titleFont, badgeRect, palette.Muted, Flags | TextFormatFlags.HorizontalCenter);
+                DeckText.Draw(g, badge, titleFont, badgeRect, palette.Muted, Flags | TextFormatFlags.HorizontalCenter);
                 badgeRect = Rectangle.Empty;
             }
             else
             {
                 Color back = DeckAgendaStyle.BadgeColor(status, palette.Accent);
                 Theme.FillRounded(g, badgeRect, bh / 2, back, back);
-                TextRenderer.DrawText(g, badge, titleFont, badgeRect, DeckLook.IsLight(back) ? Color.Black : Color.White, Flags | TextFormatFlags.HorizontalCenter);
+                DeckText.Draw(g, badge, titleFont, badgeRect, DeckLook.IsLight(back) ? Color.Black : Color.White, Flags | TextFormatFlags.HorizontalCenter);
             }
             int limit = (none ? right - bw : badgeRect.Left) - 8;
             int x = Pad;
             string title = "Meeting controls";
-            int titleW = TextRenderer.MeasureText(g, title, titleStrong, new Size(400, HeaderH), Flags).Width;
-            TextRenderer.DrawText(g, title, titleStrong, new Rectangle(x, 0, titleW, HeaderH), palette.Text, Flags);
+            int titleW = DeckText.Measure(g, title, titleStrong, new Size(400, HeaderH), Flags).Width;
+            DeckText.Draw(g, title, titleStrong, new Rectangle(x, 0, titleW, HeaderH), palette.Text, Flags);
             x += titleW + 14;
             var extras = new List<string>();
             // A message (or "all hidden") takes the place of the date, time and weather for a few seconds.
             string line = AppSettings.DeckCollapsed ? null : note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Meeting Controls)." : null);
             if (line != null)
             {
-                TextRenderer.DrawText(g, line, titleFont, new Rectangle(x, 0, Math.Max(10, limit - x), HeaderH),
+                DeckText.Draw(g, line, titleFont, new Rectangle(x, 0, Math.Max(10, limit - x), HeaderH),
                     note != null ? Theme.Red : palette.Muted, Flags | TextFormatFlags.EndEllipsis);
                 return;
             }
@@ -2196,26 +2248,26 @@ namespace Krabbz.Blynclight
             var now = DateTime.Now;
             var culture = System.Globalization.CultureInfo.CurrentCulture;
             string weather = AppSettings.DeckWeather && weatherText.Length > 0 ? weatherText : null;
-            int weatherW = weather == null ? 0 : TextRenderer.MeasureText(g, weather, titleFont, new Size(400, HeaderH), Flags).Width;
+            int weatherW = weather == null ? 0 : DeckText.Measure(g, weather, titleFont, new Size(400, HeaderH), Flags).Width;
             if (AppSettings.DeckClock)
             {
                 string[] clocks = { DeckHeader.Clock(now, culture), DeckHeader.ClockShort(now, culture), DeckHeader.ClockTime(now, culture) };
                 var widths = new int[clocks.Length];
-                for (int i = 0; i < clocks.Length; i++) widths[i] = TextRenderer.MeasureText(g, clocks[i], titleFont, new Size(400, HeaderH), Flags).Width;
+                for (int i = 0; i < clocks.Length; i++) widths[i] = DeckText.Measure(g, clocks[i], titleFont, new Size(400, HeaderH), Flags).Width;
                 int pick = DeckHeader.PickClock(widths, weatherW, 14, limit - x);
                 if (pick >= 0)
                 {
-                    TextRenderer.DrawText(g, clocks[pick], titleFont, new Rectangle(x, 0, widths[pick], HeaderH), palette.Text, Flags);
+                    DeckText.Draw(g, clocks[pick], titleFont, new Rectangle(x, 0, widths[pick], HeaderH), palette.Text, Flags);
                     x += widths[pick] + 14;
                 }
                 else if (weather == null || weatherW > limit - x)   // not even the time and the weather fit: the time alone
                 {
-                    if (widths[2] <= limit - x) TextRenderer.DrawText(g, clocks[2], titleFont, new Rectangle(x, 0, widths[2], HeaderH), palette.Text, Flags);
+                    if (widths[2] <= limit - x) DeckText.Draw(g, clocks[2], titleFont, new Rectangle(x, 0, widths[2], HeaderH), palette.Text, Flags);
                     weather = null;
                 }
             }
             if (weather != null && x + weatherW <= limit)
-                TextRenderer.DrawText(g, weather, titleFont, new Rectangle(x, 0, weatherW, HeaderH), palette.Text, Flags);
+                DeckText.Draw(g, weather, titleFont, new Rectangle(x, 0, weatherW, HeaderH), palette.Text, Flags);
         }
 
         void ToggleCollapsed()
