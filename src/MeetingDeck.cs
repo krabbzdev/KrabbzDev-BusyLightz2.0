@@ -2160,11 +2160,33 @@ namespace Krabbz.Blynclight
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            Cursor = !AppSettings.DeckCollapsed && (FooterRect.Contains(e.Location) || toggleRect.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
+            Cursor = !AppSettings.DeckCollapsed && (FooterRect.Contains(e.Location) || toggleRect.Contains(e.Location) || scaleMinus.Contains(e.Location) || scalePlus.Contains(e.Location) || scalePct.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
             base.OnMouseMove(e);
         }
 
-        Rectangle toggleRect = Rectangle.Empty;
+        Rectangle toggleRect = Rectangle.Empty, scaleMinus = Rectangle.Empty, scalePlus = Rectangle.Empty, scalePct = Rectangle.Empty;
+
+        // The footer's "- 130% +": steps the size by 10 (to the next whole ten); the number itself goes back to the default.
+        void StepSize(int direction)
+        {
+            int now = AppSettings.DeckSize;
+            int next = direction == 0 ? DeckLayout.DefaultSize : direction > 0 ? (now / 10 + 1) * 10 : ((now - 1) / 10) * 10;
+            next = DeckLayout.ClampSize(next);
+            if (next == now) return;
+            AppSettings.DeckSize = next;
+            Rebuild();
+            KeepOnScreen();
+        }
+
+        // After the window grows, slide it back up/left if its bottom or right edge went past the screen.
+        void KeepOnScreen()
+        {
+            var area = Screen.FromControl(this).WorkingArea;
+            int x = Math.Max(area.Left, Math.Min(Left, area.Right - Width));
+            int y = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
+            if (x != Left || y != Top) Location = new Point(x, y);
+            SavePosition();
+        }
 
         // Turning it off means Manual: the window stops opening by itself; Show Now and Pop out still work, and an open window stays.
         void ToggleShowDuringMeetings()
@@ -2195,7 +2217,20 @@ namespace Krabbz.Blynclight
                 Theme.FillRounded(g, pill, ph / 2, track, track);
                 using (var knob = new SolidBrush(Color.White)) g.FillEllipse(knob, on ? pill.Right - ph + 1 : pill.X + 1, pill.Y + 1, ph - 2, ph - 2);
                 DeckText.Draw(g, Label, small, labelRect, palette.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                r = new Rectangle(r.X, r.Y, Math.Max(10, toggleRect.Left - DeckDpi.U(10) - r.X), r.Height);
+                // Left of that: the size, "- 130% +". The same size setting as dragging the corner or Settings.
+                string pct = AppSettings.DeckSize + "%";
+                int pctW = DeckText.Measure(g, pct, small, new Size(200, r.Height), TextFormatFlags.NoPadding).Width + DeckDpi.U(6);
+                int btn = Math.Max(r.Height - DeckDpi.U(2), DeckDpi.U(14));
+                scalePlus = new Rectangle(toggleRect.Left - DeckDpi.U(16) - btn, r.Y + (r.Height - btn) / 2, btn, btn);
+                scalePct = new Rectangle(scalePlus.Left - pctW, r.Y, pctW, r.Height);
+                scaleMinus = new Rectangle(scalePct.Left - btn, scalePlus.Y, btn, btn);
+                foreach (var sign in new[] { scaleMinus, scalePlus })
+                {
+                    Theme.FillRounded(g, sign, DeckDpi.U(4), palette.Tile, palette.Border);
+                    DeckText.Draw(g, sign == scaleMinus ? "\u2212" : "+", small, sign, palette.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                }
+                DeckText.Draw(g, pct, small, scalePct, palette.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                r = new Rectangle(r.X, r.Y, Math.Max(10, scaleMinus.Left - DeckDpi.U(10) - r.X), r.Height);
             }
             int x = r.X;
             var icon = FooterIcon();
@@ -2610,6 +2645,9 @@ namespace Krabbz.Blynclight
         {
             if (e.Button == MouseButtons.Right) ShowDeckMenu(PointToScreen(e.Location));
             else if (e.Button == MouseButtons.Left && e.Y < HeaderH && badgeRect.Contains(e.Location)) Program.Guard("Meeting controls", BadgeClicked);
+            else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && scaleMinus.Contains(e.Location)) Program.Guard("Meeting controls size", () => StepSize(-1));
+            else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && scalePlus.Contains(e.Location)) Program.Guard("Meeting controls size", () => StepSize(1));
+            else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && scalePct.Contains(e.Location)) Program.Guard("Meeting controls size", () => StepSize(0));
             else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && toggleRect.Contains(e.Location)) ToggleShowDuringMeetings();
             else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && FooterRect.Contains(e.Location)) { if (MeetingDeck.OpenMain != null) MeetingDeck.Outside(MeetingDeck.OpenMain); }
             else if (e.Button == MouseButtons.Left && e.Y < HeaderH)
