@@ -570,6 +570,8 @@ namespace Krabbz.Blynclight
         public bool Armed;         // Leave, waiting for its second click
         public Action<MouseEventArgs> RightClicked;
         public bool Keypad;             // the keypad look: raised square keys
+        public bool ChatIcon;           // the Chat key's own drawn speech bubble (instead of the font's outline bubble)
+        public static int ChatStyle;    // 0 the font's bubble, 1 solid bubble in the text colour, 2 solid bubble in purple
         public DeckAction[] Quad;       // when set, the key is cut into 2 x 2 small keys, one per reaction
         public Action<int> QuadClicked; // a small key was clicked
         public Action<DeckTile, string> QuadTip;   // shows the hovered small key's name (set by the form)
@@ -636,6 +638,7 @@ namespace Krabbz.Blynclight
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                 g.DrawImage(Picture, spot);
             }
+            else if (ChatIcon && ChatStyle > 0 && !Armed) DrawChat(g, new Rectangle(0, top, Width, iconBox), ChatStyle == 2 ? Color.FromArgb(123, 131, 235) : text, fill);
             else DeckFont.Draw(g, Armed ? "\u26A0" : DeckIcon.IsPicture(Icon) ? "\u2B50" : Icon, iconFont, new Rectangle(0, top, Width, iconBox), text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             string label = Armed ? "Click again" : (StateLabel ?? Label);
@@ -680,6 +683,28 @@ namespace Krabbz.Blynclight
                     if (Quad[i].Id == "react-love") DrawHeart(g, body, text);   // drawn, not typed: the font's heart comes out striped
                     else DeckFont.Draw(g, Quad[i].Icon, small, body, text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
+        }
+
+        // A solid round speech bubble with a small tail at the lower left and two short text lines cut out of it. Our own drawing.
+        static void DrawChat(Graphics g, Rectangle box, Color color, Color cut)
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float size = Math.Min(box.Width, box.Height) * 0.9f;
+            float cx = box.X + box.Width / 2f, cy = box.Y + box.Height / 2f;
+            float w = size * 0.94f, h = size * 0.78f;
+            var body = new RectangleF(cx - w / 2, cy - h / 2 - size * 0.04f, w, h);
+            using (var brush = new SolidBrush(color))
+            {
+                g.FillEllipse(brush, body);
+                var tail = new[] { new PointF(body.X + w * 0.14f, body.Bottom - h * 0.2f), new PointF(body.X + w * 0.05f, body.Bottom + size * 0.17f), new PointF(body.X + w * 0.38f, body.Bottom - h * 0.02f) };
+                g.FillPolygon(brush, tail);
+            }
+            using (var pen = new Pen(cut, Math.Max(2f, size * 0.075f)) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
+            {
+                float y1 = body.Y + h * 0.40f, y2 = body.Y + h * 0.64f;
+                g.DrawLine(pen, body.X + w * 0.30f, y1, body.Right - w * 0.30f, y1);
+                g.DrawLine(pen, body.X + w * 0.30f, y2, body.X + w * 0.62f, y2);
+            }
         }
 
         // A clean heart outline in the key's text colour, the same weight as the other reaction icons.
@@ -1593,6 +1618,7 @@ namespace Krabbz.Blynclight
                     Scale = scale,
                     Keypad = keypad,
                     Base = TileColor(items[i], colorful),
+                    ChatIcon = items[i].Action != null && items[i].Action.Id == "chat" && items[i].Icon == items[i].Action.Icon,
                     Cursor = Cursors.Hand,
                     Bounds = new Rectangle(Pad + (i % Columns) * (TileW + Gap), HeaderH + (i / Columns) * (TileH + Gap), TileW, TileH),
                 };
@@ -2923,6 +2949,15 @@ namespace Krabbz.Blynclight
                     IntPtr ignored;
                     string closed = SendToMeeting(new KeyCombo(0x1B), meeting, app, true, foreground, self, out ignored);
                     if (closed != null) Program.LogEvent("Closing the Teams reactions menu: " + closed);
+                }
+                // The real click may have made Teams the active window: give focus back to the window the user was in,
+                // only if that wasn't the meeting window (or the deck itself) and it still exists.
+                IntPtr now = DeckNative.GetForegroundWindow();
+                if (foreground != IntPtr.Zero && foreground != meeting.Handle && foreground != self && now != foreground && DeckNative.Exists(foreground))
+                {
+                    Thread.Sleep(80);
+                    bool back = DeckNative.BringToFront(foreground, 1500);
+                    Program.LogEvent("Teams reaction: focus " + (back ? "given back to the window you were in" : "could not be given back"));
                 }
                 return null;
             }
