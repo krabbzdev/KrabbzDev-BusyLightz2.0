@@ -279,7 +279,11 @@ static class DeckSmoke
                     var state = new MeetingState { Muted = true, CameraOn = true, HandUp = false, Sharing = false };
                     deck.ShowSample(few, state, "Teams"); Pump(300);
                     Check("Shape matches the window (" + mode + ", few rows)", deck.ShapeMatches, deck.Width + "x" + deck.Height);
-                    deck.ShowSample(sample, state, "Teams"); Pump(300);
+                    Console.WriteLine("STEP showing the sample");
+                    deck.ShowSample(sample, state, "Teams");
+                    Console.WriteLine("STEP sample shown, pumping");
+                    Pump(300);
+                    Console.WriteLine("STEP pumped, checking");
                     Check("Shape matches the window (" + mode + ", more rows)", deck.ShapeMatches && deck.FirstOutsideChild() == null, deck.Width + "x" + deck.Height + " " + deck.FirstOutsideChild());
                     deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, state, "Teams"); Pump(300);
                     Check("Shape matches the window (" + mode + ", no meetings)", deck.ShapeMatches, deck.Width + "x" + deck.Height);
