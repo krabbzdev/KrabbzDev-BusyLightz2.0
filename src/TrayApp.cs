@@ -1166,7 +1166,7 @@ namespace Krabbz.Blynclight
             {
                 string own = System.Diagnostics.Process.GetCurrentProcess().ProcessName;
                 int self = System.Diagnostics.Process.GetCurrentProcess().Id;
-                string[] suspects = { "MeetingDeck", "mutesync", "AutoHotkey", "StreamDeck", "Elgato", "LogiOptions", "logioptionsplus", "PowerToys", "Zoom", "Teams", "ms-teams" };
+                string[] suspects = { "MeetingDeck", "mutesync", "AutoHotkey", "StreamDeck", "Elgato", "LogiOptions", "logioptionsplus", "PowerToys", "Zoom", "Teams", "ms-teams", "NVIDIA Overlay", "NVIDIA App", "NVIDIA Share", "GeForce" };
                 foreach (var p in System.Diagnostics.Process.GetProcesses())
                 {
                     try
@@ -1219,17 +1219,43 @@ namespace Krabbz.Blynclight
             });
         }
 
-        void RegisterHotkeys()
+        System.Windows.Forms.Timer hotkeyRetry;
+
+        // Alt+R / Alt+G. A key that is taken is tried once more after a few seconds (an old copy may still be closing
+        // after an update); only then does it warn, naming the programs that may hold it.
+        void RegisterHotkeys() { RegisterHotkeys(false); }
+
+        void RegisterHotkeys(bool retry)
         {
+            if (retry) for (int id = 0; id < HotkeyStates.Length; id++) UnregisterHotKey(messages.Handle, id);
             var failed = new List<string>();
             for (int id = 0; id < HotkeyStates.Length; id++)
             {
                 if (!RegisterHotKey(messages.Handle, id, MOD_ALT | MOD_NOREPEAT, (uint)HotkeyKeys[id]))
                     failed.Add(HotkeyText[HotkeyStates[id]]);
             }
-            if (failed.Count > 0)
-                tray.ShowBalloonTip(5000, Program.AppName,
-                    string.Join(", ", failed.ToArray()) + " is already used by another program, so that hotkey won't work.", ToolTipIcon.Warning);
+            if (failed.Count == 0) return;
+            if (!retry)
+            {
+                Program.LogEvent("Hotkey taken, trying again in 4 seconds: " + string.Join(", ", failed.ToArray()));
+                if (hotkeyRetry == null)
+                {
+                    hotkeyRetry = new System.Windows.Forms.Timer { Interval = 4000 };
+                    hotkeyRetry.Tick += delegate
+                    {
+                        hotkeyRetry.Stop();
+                        Program.Guard("Hotkeys", delegate { if (AppSettings.HotkeysEnabled) RegisterHotkeys(true); });
+                    };
+                }
+                hotkeyRetry.Stop();
+                hotkeyRetry.Start();
+                return;
+            }
+            string holders = LikelyHotkeyHolders();
+            Program.LogEvent("Hotkey problem: " + string.Join(", ", failed.ToArray()) + " is taken. Likely holders: " + holders);
+            tray.ShowBalloonTip(5000, Program.AppName,
+                string.Join(", ", failed.ToArray()) + " is already used by another program, so that hotkey won't work." +
+                (holders.Length > 0 ? " Running now that may hold it: " + holders + "." : "") + " You can turn these hotkeys off in Settings.", ToolTipIcon.Warning);
         }
 
         public void ShowWindow()
