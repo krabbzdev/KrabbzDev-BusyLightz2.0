@@ -102,6 +102,33 @@ static class DeckSmoke
         finally { DeckAction.HiddenOn = false; AppSettings.DarkMode = darkBefore; AppSettings.DeckSize = DeckLayout.DefaultSize; }
     }
 
+    // The deck with the old one-row header and with the normal title bar (dark theme, 120%, Teams meeting).
+    static void TitleBar(string outDir)
+    {
+        bool darkBefore = AppSettings.DarkMode, barBefore = DeckAction.TitleBarOn;
+        AppSettings.DarkMode = true;
+        AppSettings.DeckSize = 120;
+        try
+        {
+            foreach (bool bar in new[] { false, true })
+            {
+                DeckAction.TitleBarOn = bar;
+                AppSettings.DeckPosition = null;
+                MeetingDeck.ShowNow(null);
+                Pump(800);
+                var deck = MeetingDeck.Current;
+                Check("(title bar " + bar + ") the deck opens", deck != null && deck.Visible);
+                if (deck == null) return;
+                deck.ShowSample(new DeckAgendaData { Status = DeckAgendaData.Ok }, new MeetingState { Muted = true, CameraOn = true, HandUp = false, Sharing = false, ChatOpen = true, PeopleOpen = false }, "Teams");
+                Pump(500);
+                Save(deck, Path.Combine(outDir, bar ? "deck-titlebar-after-dark.png" : "deck-titlebar-before-dark.png"));
+                MeetingDeck.CloseDeck();
+                Pump(300);
+            }
+        }
+        finally { DeckAction.TitleBarOn = barBefore; AppSettings.DarkMode = darkBefore; AppSettings.DeckSize = DeckLayout.DefaultSize; }
+    }
+
     static void Details(string outDir)
     {
         bool darkBefore = AppSettings.DarkMode;
@@ -482,6 +509,7 @@ static class DeckSmoke
             }
             Details(outDir);
             Quad(outDir);
+            TitleBar(outDir);
             Scaled(outDir, 144);
             Corners(outDir);
         }

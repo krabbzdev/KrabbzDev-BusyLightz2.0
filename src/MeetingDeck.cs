@@ -62,6 +62,7 @@ namespace Krabbz.Blynclight
         // The four-key split in Teams and the Hand key's raised look (from the deck's own presses); approved 2026-12-29.
         public static bool QuadOn = true;
         public static bool ZoomLookOn = true;    // Zoom-style icons: approved 2026-12-29
+        public static bool TitleBarOn = true;    // a normal-looking title bar (icon, name, minimize, close) with the date, weather and badge on a slim row below
         public static bool ZoomQuadOn = false;   // the four reaction keys in Zoom: on once their presses work in Zoom (Thumbs Up keeps its Zoom shortcut until then)
         public static bool HiddenOn = true;   // crossed-out Chat / People keys: approved 2026-12-29
         public static readonly DeckAction[] Reactions =
@@ -1481,7 +1482,9 @@ namespace Krabbz.Blynclight
         int Pad = 10;
         // The footer line (what this window is); messages show in the title bar. All sizes are in real pixels: the
         // numbers below are for a 100% screen, times DeckDpi.Factor.
-        int HeaderH { get { return DeckDpi.U(28); } }
+        int TitleH { get { return DeckDpi.U(30); } }
+        int InfoH { get { return DeckDpi.U(26); } }
+        int HeaderH { get { return DeckAction.TitleBarOn ? TitleH + InfoH : DeckDpi.U(28); } }
         int StatusH { get { return DeckDpi.U(16); } }
         int BottomPad { get { return DeckDpi.U(4); } }
         int CardGap { get { return DeckDpi.U(8); } }
@@ -1719,9 +1722,19 @@ namespace Krabbz.Blynclight
             int quickArea = (int)Math.Round(DeckQuickKey.AreaFor(AppSettings.DeckQuickLarge) * scale);
             if (quickOn) gridBottom += DeckDpi.U(2) + quickArea;
             ClientSize = new Size(totalW, gridBottom + StatusH + BottomPad);
-            close.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(34), DeckDpi.U(2), DeckDpi.U(28), DeckDpi.U(26));
-            mini.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(62), DeckDpi.U(2), DeckDpi.U(28), DeckDpi.U(26));
-            gear.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(90), DeckDpi.U(2), DeckDpi.U(28), DeckDpi.U(26));
+            if (DeckAction.TitleBarOn)
+            {
+                // Title row: minimize and close at the right, like any window. Info row: the gear at the far right.
+                close.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(40), 0, DeckDpi.U(40), TitleH);
+                mini.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(80), 0, DeckDpi.U(40), TitleH);
+                gear.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(34), TitleH, DeckDpi.U(28), InfoH);
+            }
+            else
+            {
+                close.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(34), DeckDpi.U(2), DeckDpi.U(28), DeckDpi.U(26));
+                mini.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(62), DeckDpi.U(2), DeckDpi.U(28), DeckDpi.U(26));
+                gear.Bounds = new Rectangle(ClientSize.Width - DeckDpi.U(90), DeckDpi.U(2), DeckDpi.U(28), DeckDpi.U(26));
+            }
             gear.ForeColor = palette.Muted;
             card.Palette = later.Palette = palette;
             card.Keypad = later.Keypad = keypad;
@@ -2586,14 +2599,17 @@ namespace Krabbz.Blynclight
         void DrawHeader(Graphics g)
         {
             const TextFormatFlags Flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+            bool bar = DeckAction.TitleBarOn;
+            int top = bar ? TitleH : 0, rowH = bar ? InfoH : HeaderH;   // the row that holds the date, weather and badge
             int right = gear.Left - DeckDpi.U(8);
+            if (bar) DrawTitleRow(g, Flags);
             // The badge: which app the buttons are aimed at; click to switch when both are open.
             bool none = status == "No meeting";
             string badge = none ? "\u25CB No meeting" : "\u25CF " + status + " Meeting Active for " + DeckHeader.Elapsed(meetingSince, DateTime.UtcNow) + (MeetingDeck.Pinned != MeetingApp.None ? " \u00B7 pinned" : "") + (appsOpen.Count > 1 ? " \u21C4" : "");
             // Measured with every digit as 0 (digits are the same width), so the badge doesn't change size as the seconds tick.
-            var badgeSize = DeckText.Measure(g, System.Text.RegularExpressions.Regex.Replace(badge, "[0-9]", "0"), titleFont, new Size(600, HeaderH), Flags);
+            var badgeSize = DeckText.Measure(g, System.Text.RegularExpressions.Regex.Replace(badge, "[0-9]", "0"), titleFont, new Size(600, rowH), Flags);
             int bw = badgeSize.Width + 14, bh = badgeSize.Height + 6;
-            badgeRect = new Rectangle(right - bw, (HeaderH - bh) / 2, bw, bh);
+            badgeRect = new Rectangle(right - bw, top + (rowH - bh) / 2, bw, bh);
             if (none)
             {
                 DeckText.Draw(g, badge, titleFont, badgeRect, palette.Muted, Flags | TextFormatFlags.HorizontalCenter);
@@ -2608,15 +2624,15 @@ namespace Krabbz.Blynclight
             int limit = (none ? right - bw : badgeRect.Left) - 8;
             int x = Pad;
             string title = "Meeting controls";
-            int titleW = DeckText.Measure(g, title, titleStrong, new Size(400, HeaderH), Flags).Width;
-            DeckText.Draw(g, title, titleStrong, new Rectangle(x, 0, titleW, HeaderH), palette.Text, Flags);
+            int titleW = DeckText.Measure(g, title, titleStrong, new Size(400, rowH), Flags).Width;
+            DeckText.Draw(g, title, titleStrong, new Rectangle(x, top, titleW, rowH), palette.Text, Flags);
             x += titleW + 14;
             var extras = new List<string>();
             // A message (or "all hidden") takes the place of the date, time and weather for a few seconds.
             string line = AppSettings.DeckCollapsed ? null : note ?? (items.Count == 0 ? "All buttons are hidden (Settings > Meeting Controls)." : null);
             if (line != null)
             {
-                DeckText.Draw(g, line, titleFont, new Rectangle(x, 0, Math.Max(10, limit - x), HeaderH),
+                DeckText.Draw(g, line, titleFont, new Rectangle(x, top, Math.Max(10, limit - x), rowH),
                     note != null ? Theme.Red : palette.Muted, Flags | TextFormatFlags.EndEllipsis);
                 return;
             }
@@ -2624,26 +2640,42 @@ namespace Krabbz.Blynclight
             var now = DateTime.Now;
             var culture = System.Globalization.CultureInfo.CurrentCulture;
             string weather = AppSettings.DeckWeather && weatherText.Length > 0 ? weatherText : null;
-            int weatherW = weather == null ? 0 : DeckText.Measure(g, weather, titleFont, new Size(400, HeaderH), Flags).Width;
+            int weatherW = weather == null ? 0 : DeckText.Measure(g, weather, titleFont, new Size(400, rowH), Flags).Width;
             if (AppSettings.DeckClock)
             {
                 string[] clocks = { DeckHeader.Clock(now, culture), DeckHeader.ClockShort(now, culture), DeckHeader.ClockTime(now, culture) };
                 var widths = new int[clocks.Length];
-                for (int i = 0; i < clocks.Length; i++) widths[i] = DeckText.Measure(g, clocks[i], titleFont, new Size(400, HeaderH), Flags).Width;
+                for (int i = 0; i < clocks.Length; i++) widths[i] = DeckText.Measure(g, clocks[i], titleFont, new Size(400, rowH), Flags).Width;
                 int pick = DeckHeader.PickClock(widths, weatherW, 14, limit - x);
                 if (pick >= 0)
                 {
-                    DeckText.Draw(g, clocks[pick], titleFont, new Rectangle(x, 0, widths[pick], HeaderH), palette.Text, Flags);
+                    DeckText.Draw(g, clocks[pick], titleFont, new Rectangle(x, top, widths[pick], rowH), palette.Text, Flags);
                     x += widths[pick] + 14;
                 }
                 else if (weather == null || weatherW > limit - x)   // not even the time and the weather fit: the time alone
                 {
-                    if (widths[2] <= limit - x) DeckText.Draw(g, clocks[2], titleFont, new Rectangle(x, 0, widths[2], HeaderH), palette.Text, Flags);
+                    if (widths[2] <= limit - x) DeckText.Draw(g, clocks[2], titleFont, new Rectangle(x, top, widths[2], rowH), palette.Text, Flags);
                     weather = null;
                 }
             }
             if (weather != null && x + weatherW <= limit)
-                DeckText.Draw(g, weather, titleFont, new Rectangle(x, 0, weatherW, HeaderH), palette.Text, Flags);
+                DeckText.Draw(g, weather, titleFont, new Rectangle(x, top, weatherW, rowH), palette.Text, Flags);
+        }
+
+        // The title row of a normal window: the app icon and name at the left (minimize and close are the two buttons at the right).
+        void DrawTitleRow(Graphics g, TextFormatFlags flags)
+        {
+            using (var line = new Pen(palette.Border))
+                g.DrawLine(line, Pad, TitleH, Width - Pad, TitleH);
+            int x = Pad + DeckDpi.U(2);
+            var icon = FooterIcon();
+            if (icon != null)
+            {
+                g.DrawImage(icon, x, (TitleH - icon.Height) / 2, icon.Width, icon.Height);
+                x += icon.Width + DeckDpi.U(8);
+            }
+            int w = DeckText.Measure(g, "Meeting controls", titleFont, new Size(400, TitleH), flags).Width;
+            DeckText.Draw(g, "Meeting controls", titleFont, new Rectangle(x, 0, w, TitleH), palette.Text, flags);
         }
 
         void ToggleCollapsed()
