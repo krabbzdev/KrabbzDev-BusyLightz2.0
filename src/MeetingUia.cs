@@ -38,6 +38,26 @@ namespace Krabbz.Blynclight
             return root.FindAll(TreeScope.Descendants, ButtonCondition);
         }
 
+        // A name is written to the log only when every word of it is a plain toolbar word ("Mute mic", "React", "Like"). Anything else
+        // (a message, a person's name, a link) is logged as its length only.
+        static string SafeName(string name)
+        {
+            if (name == null) return "<none>";
+            name = name.Trim();
+            if (name.Length <= 30)
+            {
+                bool ok = name.Length > 0;
+                foreach (string word in name.ToLowerInvariant().Replace(",", " ").Replace("(", " ").Replace(")", " ").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    bool known = false;
+                    foreach (string w in ToolbarWords) if (word == w || word == w + "s") { known = true; break; }
+                    if (!known && word != "off" && word != "on" && word != "mute" && word != "unmute" && word != "stop" && word != "turn" && word != "up" && word != "down") { ok = false; break; }
+                }
+                if (ok) return name;
+            }
+            return "<" + name.Length + " chars>";
+        }
+
         static string NameOf(AutomationElement e)
         {
             try { return (e.Current.Name ?? "").Trim(); }
@@ -90,7 +110,7 @@ namespace Krabbz.Blynclight
             try
             {
                 var c = e.Current;
-                string line = "name '" + c.Name + "', help '" + c.HelpText + "', status '" + c.ItemStatus + "', id '" + c.AutomationId + "', class '" + c.ClassName + "', " + PatternsOf(e);
+                string line = "name '" + SafeName(c.Name) + "', help " + (c.HelpText ?? "").Length + " chars, status " + (c.ItemStatus ?? "").Length + " chars, id '" + c.AutomationId + "', class '" + c.ClassName + "', " + PatternsOf(e);
                 object tp;
                 if (e.TryGetCurrentPattern(TogglePattern.Pattern, out tp)) line += ", toggle " + ((TogglePattern)tp).Current.ToggleState;
                 if (line == lastReactProps) return;
@@ -149,7 +169,7 @@ namespace Krabbz.Blynclight
                         string name = NameOf(found[i]);
                         if (!ButtonName.MatchesAny(name, want, loose) || IsCaptionsFeedback(found[i], name)) continue;
                         if (Press(found[i])) { pressed = found[i]; return 0; }
-                        Program.LogEvent("Teams button '" + name + "' found but pressing it did nothing. It offers: " + PatternsOf(found[i]));
+                        Program.LogEvent("Teams button '" + SafeName(name) + "' found but pressing it did nothing. It offers: " + PatternsOf(found[i]));
                         return 2;
                     }
                 if (unchecked(until - Environment.TickCount) <= 0) return 1;
@@ -237,7 +257,7 @@ namespace Krabbz.Blynclight
                     if (IsCaptionsFeedback(set[i], name)) continue;
                     foreach (string w in list)
                         if (id.Equals(w, StringComparison.OrdinalIgnoreCase)) return set[i];
-                    if (byName == null && ButtonName.MatchesAny(name, wants, true)) byName = set[i];
+                    if (byName == null && ButtonName.MatchesAny(name, wants, false)) byName = set[i];
                 }
                 if (byName != null) return byName;
                 foreach (string w in list)
@@ -248,6 +268,71 @@ namespace Krabbz.Blynclight
                     }
             }
             return null;
+        }
+
+        // Reaction buttons are found by exact automation id only (never by name: a chat message can contain the word "Like" or a
+        // person's name), as a real Button of about the size of a menu icon. "between:a:b" is the one button in the same row, right
+        // between the buttons with ids a and b.
+        static AutomationElement FindReactionButton(IntPtr hwnd, string spec)
+        {
+            string[] list = spec.Split('|');
+            foreach (var set in FindSets(hwnd, true))
+            {
+                for (int i = 0; i < set.Count; i++)
+                {
+                    string id;
+                    try { id = set[i].Current.AutomationId ?? ""; } catch (ElementNotAvailableException) { continue; }
+                    foreach (string w in list)
+                        if (!w.StartsWith("between:", StringComparison.OrdinalIgnoreCase) && id.Equals(w, StringComparison.OrdinalIgnoreCase) && LooksLikeMenuButton(set[i])) return set[i];
+                }
+                foreach (string w in list)
+                    if (w.StartsWith("between:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var mid = BetweenNeighbours(set, w);
+                        if (mid != null) return mid;
+                    }
+            }
+            return null;
+        }
+
+        // A Button, 16 to 90 pixels each way, on screen.
+        static bool LooksLikeMenuButton(AutomationElement e)
+        {
+            try
+            {
+                var c = e.Current;
+                if (c.ControlType != ControlType.Button || c.IsOffscreen) return false;
+                var r = c.BoundingRectangle;
+                return r.Width >= 16 && r.Width <= 90 && r.Height >= 16 && r.Height <= 90;
+            }
+            catch (Exception) { return false; }
+        }
+
+        static AutomationElement WaitForReaction(IntPtr hwnd, string spec, int waitMs)
+        {
+            int until = Environment.TickCount + waitMs;
+            while (true)
+            {
+                var e = FindReactionButton(hwnd, spec);
+                if (e != null || unchecked(until - Environment.TickCount) <= 0) return e;
+                Thread.Sleep(120);
+            }
+        }
+
+        // True when a reactions menu is showing (its Like button is on screen).
+        public static bool ReactionMenuOpen(IntPtr hwnd) { return FindReactionButton(hwnd, "like-button") != null; }
+
+        // Closes the reactions menu through its own React button, without touching focus. True when it is closed afterwards.
+        public static bool CollapseReactionMenu(IntPtr hwnd)
+        {
+            try
+            {
+                var react = FindByIdOrName(hwnd, ReactMenuId, true);
+                if (react != null) CloseMenu(react);
+                Thread.Sleep(250);
+                return !ReactionMenuOpen(hwnd);
+            }
+            catch (Exception) { return false; }
         }
 
         static string lastBetweenLog = "";
@@ -271,8 +356,10 @@ namespace Krabbz.Blynclight
             try
             {
                 object pattern;
-                if (!mid.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) return null;
-                string line = "name '" + mid.Current.Name + "', id '" + mid.Current.AutomationId + "', type " + mid.Current.ControlType.ProgrammaticName;
+                if (!mid.TryGetCurrentPattern(InvokePattern.Pattern, out pattern) || !LooksLikeMenuButton(mid)) return null;
+                var a = set[first].Current.BoundingRectangle; var b = set[second].Current.BoundingRectangle; var m = mid.Current.BoundingRectangle;
+                if (Math.Abs(a.Y - m.Y) > 8 || Math.Abs(b.Y - m.Y) > 8 || m.X <= a.X || m.X >= b.X) return null;
+                string line = "name '" + SafeName(mid.Current.Name) + "', id '" + mid.Current.AutomationId + "', type " + mid.Current.ControlType.ProgrammaticName;
                 if (line != lastBetweenLog) { lastBetweenLog = line; Program.LogEvent("Teams reaction found between " + part[1] + " and " + part[2] + ": " + line); }
                 return mid;
             }
@@ -308,18 +395,6 @@ namespace Krabbz.Blynclight
                 if (now != null && now == last) { if (++same >= 2) return true; } else same = 0;
                 last = now;
                 Thread.Sleep(120);
-            }
-            return false;
-        }
-
-        // True when the reaction's button is no longer showing (the menu closed) within the given time.
-        static bool WaitGone(IntPtr hwnd, string reaction, int ms)
-        {
-            var end = DateTime.UtcNow.AddMilliseconds(ms);
-            while (DateTime.UtcNow < end)
-            {
-                Thread.Sleep(100);
-                if (FindByIdOrName(hwnd, reaction, true) == null) return true;
             }
             return false;
         }
@@ -401,9 +476,10 @@ namespace Krabbz.Blynclight
         {
             menuOpen = false;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            string label = reaction.Split('|')[reaction.Split('|').Length > 1 ? 1 : 0];
+            string label = reaction.Split('|')[0].Replace("-button", "");
+            try { var w = AutomationElement.FromHandle(hwnd).Current; Program.LogEvent("Teams reaction on window class '" + w.ClassName + "', " + (int)w.BoundingRectangle.Width + "x" + (int)w.BoundingRectangle.Height); } catch (Exception) { }
             AutomationElement opener = null;
-            var button = FindByIdOrName(hwnd, reaction, false);
+            var button = FindReactionButton(hwnd, reaction);
             if (button == null)
             {
                 var react = FindByIdOrName(hwnd, ReactMenuId + "|React|Reactions", false);
@@ -415,7 +491,7 @@ namespace Krabbz.Blynclight
                 if (react == null) { LogSeen(hwnd, "React|Reactions", 0); return "Couldn't find Teams' React button."; }
                 if (!Press(react)) { Program.LogEvent("Teams React button found but pressing it did nothing. It offers: " + PatternsOf(react)); return "Found Teams' React button but couldn't press it."; }
                 opener = react;
-                button = WaitFor(hwnd, reaction, 2500, true);
+                button = WaitForReaction(hwnd, reaction, 2500);
                 if (button == null) { LogSeen(hwnd, reaction, 1); CloseMenu(opener); return "Opened React but couldn't find " + label + " in it."; }
                 Thread.Sleep(200);   // let the menu finish opening before pressing (what 2.50.27 did, and it worked)
                 Program.LogEvent("Teams " + label + " menu open and button found after " + clock.ElapsedMilliseconds + " ms");
@@ -426,17 +502,15 @@ namespace Krabbz.Blynclight
             Program.LogEvent("Teams " + label + " pressed at " + clock.ElapsedMilliseconds + " ms");
             if (pressed)
             {
-                // Teams closes the menu once it takes the reaction, so watch for that (it ends the wait early). If the button is
-                // still showing after 1.2 s, do what 2.50.27 did and which worked: one real click, never more.
-                bool gone = WaitGone(hwnd, reaction, 1200);
-                Program.LogEvent("Teams " + label + " menu " + (gone ? "closed" : "still open") + " at " + clock.ElapsedMilliseconds + " ms");
-                if (!gone)
-                {
-                    bool clickSent = MouseClick(button);
-                    Program.LogEvent("Teams " + label + " real click " + (clickSent ? "sent" : "not possible") + " at " + clock.ElapsedMilliseconds + " ms");
-                    if (clickSent) gone = WaitGone(hwnd, reaction, 1000);
-                    if (!gone) { menuOpen = true; Program.LogEvent("Teams " + label + " menu still open at " + clock.ElapsedMilliseconds + " ms, the deck will close it"); }
-                }
+                // Teams never closes this menu by itself and only one reaction shows per press, so which of the two (the press
+                // or the click) counts is not known: keep both, in the same order, right after each other (2.50.27 did the same
+                // and showed one reaction). Then report whether the menu is still open so the deck can close it.
+                Thread.Sleep(150);
+                bool clickSent = MouseClick(button);
+                Program.LogEvent("Teams " + label + " real click " + (clickSent ? "sent" : "not possible") + " at " + clock.ElapsedMilliseconds + " ms");
+                Thread.Sleep(250);
+                menuOpen = FindReactionButton(hwnd, "like-button") != null;
+                Program.LogEvent("Teams " + label + " menu " + (menuOpen ? "still open" : "closed") + " at " + clock.ElapsedMilliseconds + " ms");
                 return null;
             }
             // The press itself failed (no pattern did anything): one real click is the last resort.
@@ -468,7 +542,7 @@ namespace Krabbz.Blynclight
                 var c = e.Current;
                 string id = c.AutomationId ?? "";
                 if (id.Length > 40) id = id.Substring(0, 40);
-                Program.LogEvent("Teams '" + label + "' pressed: " + (c.Name ?? "").Trim() + " [" + c.ControlType.ProgrammaticName.Replace("ControlType.", "") + ", " + id + ", " + PatternsOf(e) + "]");
+                Program.LogEvent("Teams '" + label + "' pressed: " + SafeName(c.Name) + " [" + c.ControlType.ProgrammaticName.Replace("ControlType.", "") + ", " + id + ", " + PatternsOf(e) + "]");
             }
             catch (Exception) { }
         }
@@ -495,7 +569,7 @@ namespace Krabbz.Blynclight
                     string name = NameOf(one);
                     string lower = name.ToLowerInvariant();
                     bool known = false;
-                    foreach (string word in ToolbarWords) if (lower.Contains(word)) { known = true; break; }
+                    known = SafeName(name) == name.Trim();
                     if (!known || name.Length > 40) { other++; continue; }
                     string type = "?", id = "";
                     try { type = one.Current.ControlType.ProgrammaticName.Replace("ControlType.", ""); id = one.Current.AutomationId ?? ""; }

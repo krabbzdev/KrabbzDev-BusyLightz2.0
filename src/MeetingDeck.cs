@@ -30,7 +30,7 @@ namespace Krabbz.Blynclight
         public string Id, Icon, Label;
         public KeyCombo Zoom, Teams;     // the app's own shortcut
         public string[] TeamsClick;      // or, in Teams, press these buttons in order (no shortcut exists)
-        public string TeamsReaction;     // or a reaction: automation ids and names of its button, "like-button|Like"
+        public string TeamsReaction;     // or a reaction: the automation ids of its button, "like-button" (never names: chat text can contain them)
         public bool Confirm;             // needs a second click
         public bool ReturnFocus;         // jump back to the window the user was in afterwards
 
@@ -52,7 +52,7 @@ namespace Krabbz.Blynclight
             new DeckAction { Id = "people", Icon = "\U0001F465", Label = "People", ReturnFocus = false,
                 Zoom = new KeyCombo((byte)'U', Alt), TeamsClick = new[] { "People|Participants" } },
             new DeckAction { Id = "thumbs", Icon = "\U0001F44D", Label = "Thumbs Up", ReturnFocus = true,
-                Zoom = new KeyCombo((byte)'5', Alt, Shift), TeamsReaction = "like-button|Like|Thumbs up|Thumb up" },
+                Zoom = new KeyCombo((byte)'5', Alt, Shift), TeamsReaction = "like-button" },
             new DeckAction { Id = "leave", Icon = "\U0001F4DE", Label = "Leave", ReturnFocus = false, Confirm = true,
                 Zoom = new KeyCombo((byte)'Q', Alt), Teams = new KeyCombo((byte)'H', Ctrl, Shift) },
         };
@@ -62,10 +62,10 @@ namespace Krabbz.Blynclight
         public static bool QuadOn = true;
         public static readonly DeckAction[] Reactions =
         {
-            new DeckAction { Id = "react-like", Icon = "\U0001F44D", Label = "Like", ReturnFocus = true, TeamsReaction = "like-button|Like|Thumbs up|Thumb up" },
+            new DeckAction { Id = "react-like", Icon = "\U0001F44D", Label = "Like", ReturnFocus = true, TeamsReaction = "like-button" },
             new DeckAction { Id = "react-love", Icon = "\u2764", Label = "Heart", ReturnFocus = true, TeamsReaction = "heart-button|love-button|between:like-button:applause-button" },
-            new DeckAction { Id = "react-applause", Icon = "\U0001F44F", Label = "Applause", ReturnFocus = true, TeamsReaction = "applause-button|Applause|Clap" },
-            new DeckAction { Id = "react-laugh", Icon = "\U0001F602", Label = "Laugh", ReturnFocus = true, TeamsReaction = "laugh-button|Laugh" },
+            new DeckAction { Id = "react-applause", Icon = "\U0001F44F", Label = "Applause", ReturnFocus = true, TeamsReaction = "applause-button" },
+            new DeckAction { Id = "react-laugh", Icon = "\U0001F602", Label = "Laugh", ReturnFocus = true, TeamsReaction = "laugh-button" },
         };
 
         public static DeckAction ById(string id)
@@ -2205,6 +2205,7 @@ namespace Krabbz.Blynclight
                         if (problem != null) ShowNote(problem);
                         else
                         {
+                            if (item.Action != null && item.Action.Id == "hand") Program.LogEvent("Hand key pressed; the deck showed hand " + (state == null || !state.HandUp.HasValue ? "unknown" : state.HandUp.Value ? "up" : "down"));
                             if (DeckAction.QuadOn && item.Action != null && item.Action.Id == "hand" && state != null) handTracked = !(state.HandUp == true);
                             CheckMeeting();   // show the new mute/camera state soon
                         }
@@ -2916,6 +2917,7 @@ namespace Krabbz.Blynclight
                 used = meeting.Handle;
                 // Teams left the reactions menu open (it hides the toolbar, so mic and camera would read as unknown). Escape closes
                 // it: sent only now that the menu is confirmed open, and only to the Teams meeting window brought to the front.
+                if (menuOpen && MeetingUia.CollapseReactionMenu(meeting.Handle)) { Program.LogEvent("Teams reactions menu closed through its React button"); menuOpen = false; }
                 if (menuOpen)
                 {
                     IntPtr ignored;
@@ -2926,6 +2928,13 @@ namespace Krabbz.Blynclight
             }
             if (app == MeetingApp.Teams && action.TeamsClick != null)
             {
+                if (MeetingUia.ReactionMenuOpen(meeting.Handle) && !MeetingUia.CollapseReactionMenu(meeting.Handle))
+                {
+                    IntPtr ignoredClose;
+                    string closeProblem = SendToMeeting(new KeyCombo(0x1B), meeting, app, true, foreground, self, out ignoredClose);
+                    if (closeProblem != null) Program.LogEvent("Closing a left-over Teams reactions menu: " + closeProblem);
+                    Thread.Sleep(300);
+                }
                 string problem = MeetingUia.ClickPath(meeting.Handle, action.TeamsClick);
                 if (problem != null) return problem;
                 used = meeting.Handle;
