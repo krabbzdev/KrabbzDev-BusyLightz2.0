@@ -1830,6 +1830,7 @@ namespace Krabbz.Blynclight
             else agendaBar = Rectangle.Empty;
             later.Bounds = new Rectangle(later.Left, bottom + Gap, later.Width, wanted);
             if (wanted > 0) bottom = bottom + Gap + wanted;
+            else if (laterAvail) bottom += Gap;   // room between the closed bar and the footer
             int height = AppSettings.DeckCollapsed ? HeaderH + 4 : bottom + StatusH + BottomPad;
             if (ClientSize.Height != height) ClientSize = new Size(ClientSize.Width, height);
             RoundCorners();
