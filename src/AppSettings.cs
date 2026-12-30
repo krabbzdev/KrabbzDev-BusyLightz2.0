@@ -146,6 +146,8 @@ namespace Krabbz.Blynclight
         // Until someone picks a place, it is Tampa, Florida (ShowTech Solutions' home town), so the weather works without a lookup.
         public static string DeckWeatherPlace { get { return GetString("DeckWeatherPlace") ?? DeckHeader.DefaultPlace; } set { SetString("DeckWeatherPlace", value); } }
         public static string DeckWeatherUnit { get { return GetString("DeckWeatherUnit") == "C" ? "C" : "F"; } set { SetString("DeckWeatherUnit", value == "C" ? "C" : "F"); } }
+        // The "Later today / Coming up" list under the keys: closed until the person opens it (a new setting, so every install starts closed).
+        public static bool DeckAgendaOpen { get { return Get("DeckAgendaOpen", false); } set { Set("DeckAgendaOpen", value); } }
         public static bool DeckCollapsed { get { return Get("DeckCollapsed", false); } set { Set("DeckCollapsed", value); } }
         public static string DeckLook { get { return DeckStyle.Valid(GetString("DeckLook")); } set { SetString("DeckLook", DeckStyle.Valid(value)); } }
         // The meeting buttons' hotkeys: off until the person turns them on (Settings > Meeting Controls). DeckIntroDone: they

@@ -129,6 +129,45 @@ static class DeckSmoke
         finally { DeckAction.TitleBarOn = barBefore; AppSettings.DarkMode = darkBefore; AppSettings.DeckSize = DeckLayout.DefaultSize; }
     }
 
+    // The Later today / Coming up list closed (the default) and open, with real-looking meetings (dark theme, 130%).
+    static void AgendaBar(string outDir)
+    {
+        bool darkBefore = AppSettings.DarkMode, openBefore = AppSettings.DeckAgendaOpen;
+        AppSettings.DarkMode = true;
+        AppSettings.DeckSize = 130;
+        try
+        {
+            AppSettings.DeckPosition = null;
+            MeetingDeck.ShowNow(null);
+            Pump(800);
+            var deck = MeetingDeck.Current;
+            Check("(agenda bar) the deck opens", deck != null && deck.Visible);
+            if (deck == null) return;
+            var now = DateTime.UtcNow;
+            Func<string, double, double, string, CalendarMeeting> mk = (subject, startH, endH, url) =>
+                new CalendarMeeting { Id = subject, Subject = subject, StartUtc = now.AddHours(startH), EndUtc = now.AddHours(endH), JoinUrl = url, Response = "accepted", Location = "" };
+            var data = new DeckAgendaData { Status = DeckAgendaData.Ok };
+            data.Todo.Add(mk("Daily Accounting Huddle", 0.2, 0.7, "https://teams.microsoft.com/l/meetup-join/a"));
+            data.Todo.Add(mk("Morning Huddle and Sync", 1.3, 1.8, "https://teams.microsoft.com/l/meetup-join/b"));
+            data.Todo.Add(mk("Marketing Meeting", 1.9, 2.4, "https://us02web.zoom.us/j/1"));
+            data.Todo.Add(mk("Daily Accounting Huddle", 30, 30.5, "https://teams.microsoft.com/l/meetup-join/c"));
+            var state = new MeetingState { Muted = false, CameraOn = true, HandUp = false, Sharing = false };
+            AppSettings.DeckAgendaOpen = false;
+            deck.ShowSample(data, state, "Teams");
+            Pump(500);
+            int closedHeight = deck.Height;
+            Save(deck, Path.Combine(outDir, "deck-agenda-closed-dark.png"));
+            AppSettings.DeckAgendaOpen = true;
+            deck.ShowSample(data, state, "Teams");
+            Pump(500);
+            Check("(agenda bar) opening it makes the window taller", deck.Height > closedHeight, closedHeight + " -> " + deck.Height);
+            Save(deck, Path.Combine(outDir, "deck-agenda-open-dark.png"));
+            MeetingDeck.CloseDeck();
+            Pump(300);
+        }
+        finally { AppSettings.DeckAgendaOpen = openBefore; AppSettings.DarkMode = darkBefore; AppSettings.DeckSize = DeckLayout.DefaultSize; }
+    }
+
     static void Details(string outDir)
     {
         bool darkBefore = AppSettings.DarkMode;
@@ -510,6 +549,7 @@ static class DeckSmoke
             Details(outDir);
             Quad(outDir);
             TitleBar(outDir);
+            AgendaBar(outDir);
             Scaled(outDir, 144);
             Corners(outDir);
         }

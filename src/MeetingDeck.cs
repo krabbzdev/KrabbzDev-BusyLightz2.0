@@ -1813,19 +1813,49 @@ namespace Krabbz.Blynclight
             // "No more meetings today" whenever no row for today follows the one on the card (the card's own meeting may be today).
             bool anyToday = false;
             foreach (var m in rest) if (m.StartUtc.ToLocalTime().Date == DateTime.Today) anyToday = true;
-            bool laterOn = AppSettings.DeckCalendar && view.Status == DeckAgendaData.Ok && AppSettings.DeckLaterCount > 0 && !AppSettings.DeckCollapsed;
+            bool laterAvail = AppSettings.DeckCalendar && view.Status == DeckAgendaData.Ok && AppSettings.DeckLaterCount > 0 && !AppSettings.DeckCollapsed;
+            bool laterOn = laterAvail && AppSettings.DeckAgendaOpen;
             later.NoneToday = laterOn && !anyToday;
             later.Rows = laterOn ? rest : new List<CalendarMeeting>();
             int wanted = later.WantedHeight;
             later.Visible = wanted > 0;
-            later.Bounds = new Rectangle(later.Left, gridBottom + Gap, later.Width, wanted);
-            int bottom = wanted > 0 ? gridBottom + Gap + wanted : gridBottom;
+            int bottom = gridBottom;
+            // A slim bar opens and closes the list (closed unless the person opened it).
+            agendaCount = rest.Count;
+            if (laterAvail)
+            {
+                agendaBar = new Rectangle(later.Left, gridBottom + Gap, later.Width, DeckDpi.U(22));
+                bottom = agendaBar.Bottom;
+            }
+            else agendaBar = Rectangle.Empty;
+            later.Bounds = new Rectangle(later.Left, bottom + Gap, later.Width, wanted);
+            if (wanted > 0) bottom = bottom + Gap + wanted;
             int height = AppSettings.DeckCollapsed ? HeaderH + 4 : bottom + StatusH + BottomPad;
             if (ClientSize.Height != height) ClientSize = new Size(ClientSize.Width, height);
             RoundCorners();
             card.Invalidate();
             later.Invalidate();
             Invalidate();
+        }
+
+        Rectangle agendaBar = Rectangle.Empty;   // the bar that opens and closes the list of later meetings
+        int agendaCount;
+
+        void DrawAgendaBar(Graphics g)
+        {
+            if (agendaBar.IsEmpty || AppSettings.DeckCollapsed) return;
+            const TextFormatFlags Flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+            bool open = AppSettings.DeckAgendaOpen;
+            Theme.FillRounded(g, agendaBar, DeckDpi.U(6), palette.Tile, palette.Border);
+            string text = (open ? "\u25BE  Hide later meetings" : "\u25B8  Later meetings") + (!open ? (agendaCount > 0 ? "  \u00B7  " + agendaCount : "  \u00B7  none") : "");
+            DeckText.Draw(g, text, titleFont, new Rectangle(agendaBar.Left + DeckDpi.U(10), agendaBar.Top, agendaBar.Width - DeckDpi.U(20), agendaBar.Height), palette.Text, Flags | TextFormatFlags.EndEllipsis);
+        }
+
+        void ToggleAgenda()
+        {
+            AppSettings.DeckAgendaOpen = !AppSettings.DeckAgendaOpen;
+            ShowAgenda();
+            KeepOnScreen();
         }
 
         // Reads today's meetings in the background (the calendar the Meeting Alerts already use).
@@ -2507,6 +2537,7 @@ namespace Krabbz.Blynclight
             using (var edge = Theme.Rounded(new Rectangle(inset, inset, Width - 1 - inset * 2, Height - 1 - inset * 2), CornerRadius))
                 g.DrawPath(pen, edge);
             DrawHeader(g);
+            DrawAgendaBar(g);
             if (!AppSettings.DeckCollapsed) DrawFooter(g);
         }
 
@@ -2529,7 +2560,7 @@ namespace Krabbz.Blynclight
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            Cursor = !AppSettings.DeckCollapsed && (FooterRect.Contains(e.Location) || toggleRect.Contains(e.Location) || scaleMinus.Contains(e.Location) || scalePlus.Contains(e.Location) || scalePct.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
+            Cursor = !AppSettings.DeckCollapsed && (agendaBar.Contains(e.Location) || FooterRect.Contains(e.Location) || toggleRect.Contains(e.Location) || scaleMinus.Contains(e.Location) || scalePlus.Contains(e.Location) || scalePct.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
             base.OnMouseMove(e);
         }
 
@@ -3046,6 +3077,7 @@ namespace Krabbz.Blynclight
         {
             if (e.Button == MouseButtons.Right) ShowDeckMenu(PointToScreen(e.Location));
             else if (e.Button == MouseButtons.Left && e.Y < HeaderH && badgeRect.Contains(e.Location)) Program.Guard("Meeting controls", BadgeClicked);
+            else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && agendaBar.Contains(e.Location)) Program.Guard("Meeting controls", ToggleAgenda);
             else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && scaleMinus.Contains(e.Location)) Program.Guard("Meeting controls size", () => StepSize(-1));
             else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && scalePlus.Contains(e.Location)) Program.Guard("Meeting controls size", () => StepSize(1));
             else if (e.Button == MouseButtons.Left && !AppSettings.DeckCollapsed && scalePct.Contains(e.Location)) Program.Guard("Meeting controls size", () => StepSize(0));
